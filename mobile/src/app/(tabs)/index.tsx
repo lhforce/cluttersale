@@ -99,7 +99,7 @@ export default function BrowseScreen() {
               </View>
               <View
                 style={{
-                  backgroundColor: "rgba(255,255,255,0.18)",
+                  backgroundColor: COLORS.orange,
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 999,
