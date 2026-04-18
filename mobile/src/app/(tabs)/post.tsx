@@ -5,7 +5,6 @@ import {
   TextInput,
   Pressable,
   ScrollView,
-  Alert,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -90,13 +89,19 @@ export default function PostScreen() {
   const [pickup, setPickup] = useState<PickupType>("porch");
   const [category, setCategory] = useState<Category>("other");
   const [duration, setDuration] = useState<24 | 48>(48);
+  const [permError, setPermError] = useState<string | null>(null);
 
   const canPublish = photos.length >= 1 && title.trim().length > 2;
 
   const pickImages = async () => {
     Haptics.selectionAsync();
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setPermError("Gallery access needed — enable it in your device Settings.");
+      return;
+    }
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"] as any,
       allowsMultipleSelection: true,
       selectionLimit: 5 - photos.length,
       quality: 0.7,
@@ -111,7 +116,7 @@ export default function PostScreen() {
     Haptics.selectionAsync();
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Camera access needed", "Enable it in Settings to snap photos.");
+      setPermError("Camera access needed — enable it in your device Settings.");
       return;
     }
     const res = await ImagePicker.launchCameraAsync({ quality: 0.7 });
@@ -182,6 +187,26 @@ export default function PostScreen() {
         contentContainerStyle={{ padding: 16, paddingBottom: 180 }}
         bottomOffset={80}
       >
+        {permError ? (
+          <Pressable
+            onPress={() => setPermError(null)}
+            style={{
+              backgroundColor: "#FFEBEE",
+              borderRadius: 12,
+              padding: 12,
+              marginBottom: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <Text style={{ fontSize: 16 }}>⚠️</Text>
+            <Text style={{ color: "#C62828", fontSize: 13, flex: 1, fontWeight: "600" }}>
+              {permError}
+            </Text>
+            <Text style={{ color: "#C62828", fontWeight: "700" }}>✕</Text>
+          </Pressable>
+        ) : null}
         <Section title="Photos" hint={`${photos.length}/5 — at least 1 required`}>
           <ScrollView
             horizontal
