@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Pressable } from "react-native";
+import { View, Text, Pressable } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { Gavel, ShieldCheck } from "lucide-react-native";
+import { Gavel, ShieldCheck, Plus, Minus } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney } from "@/lib/format";
@@ -14,160 +14,182 @@ const BUMPS = [2, 5, 10, 20];
 export default function BidSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const listings = useClutterStore((s) => s.listings);
   const placeBid = useClutterStore((s) => s.placeBid);
 
   const listing = listings.find((l) => l.id === id);
   const minNext = listing ? listing.currentBid + 1 : 1;
-  const [amount, setAmount] = useState(String(minNext));
+  const [amount, setAmount] = useState(minNext);
   const [submitted, setSubmitted] = useState(false);
 
   if (!listing) return null;
 
-  const parsed = parseFloat(amount);
-  const valid = !isNaN(parsed) && parsed >= minNext;
+  const valid = amount >= minNext;
+
+  const adjust = (delta: number) => {
+    Haptics.selectionAsync();
+    setAmount((a) => Math.max(minNext, a + delta));
+  };
 
   const submitBid = () => {
     if (!valid) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    placeBid(listing.id, parsed);
+    placeBid(listing.id, amount);
     setSubmitted(true);
     setTimeout(() => router.back(), 1400);
   };
 
   if (submitted) {
     return (
-      <View
-        style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}
-      >
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}>
         <Text style={{ fontSize: 60 }}>🎉</Text>
         <Text style={{ fontSize: 22, fontWeight: "800", color: COLORS.teal, marginTop: 8 }}>
           Bid placed!
         </Text>
         <Text style={{ color: COLORS.muted, marginTop: 6 }}>
-          You're leading at {formatMoney(parsed)}
+          You're leading at {formatMoney(amount)}
         </Text>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <SafeAreaView edges={["bottom"]} style={{ flex: 1, padding: 24 }}>
-        <Text style={{ fontSize: 20, fontWeight: "800", color: COLORS.ink, marginBottom: 4 }}>
-          Place a bid
-        </Text>
-        <Text
-          numberOfLines={1}
-          style={{ color: COLORS.muted, fontSize: 14, marginBottom: 24 }}
-        >
-          {listing.title}
-        </Text>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: COLORS.bg,
+        paddingHorizontal: 24,
+        paddingTop: 24,
+        paddingBottom: Math.max(insets.bottom, 16),
+      }}
+    >
+      <Text style={{ fontSize: 20, fontWeight: "800", color: COLORS.ink, marginBottom: 4 }}>
+        Place a bid
+      </Text>
+      <Text numberOfLines={1} style={{ color: COLORS.muted, fontSize: 14, marginBottom: 24 }}>
+        {listing.title}
+      </Text>
 
-        <View
+      {/* Amount display with +/- controls */}
+      <View
+        style={{
+          backgroundColor: "#fff",
+          borderRadius: 20,
+          padding: 20,
+          borderWidth: 2,
+          borderColor: COLORS.teal,
+          marginBottom: 16,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Pressable
+          testID="bid-decrement"
+          onPress={() => adjust(-1)}
+          disabled={amount <= minNext}
           style={{
-            backgroundColor: "#fff",
-            borderRadius: 20,
-            padding: 20,
-            borderWidth: 2,
-            borderColor: COLORS.teal,
-            marginBottom: 16,
-            flexDirection: "row",
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: amount <= minNext ? COLORS.line : COLORS.tealLight,
             alignItems: "center",
-          }}
-        >
-          <Text style={{ fontSize: 32, fontWeight: "700", color: COLORS.muted }}>$</Text>
-          <TextInput
-            testID="bid-input"
-            value={amount}
-            onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ""))}
-            keyboardType="decimal-pad"
-            autoFocus
-            style={{
-              flex: 1,
-              fontSize: 42,
-              fontWeight: "800",
-              color: COLORS.teal,
-              marginLeft: 4,
-            }}
-          />
-        </View>
-
-        <Text style={{ color: COLORS.muted, fontSize: 13, marginBottom: 12, textAlign: "center" }}>
-          Min bid: {formatMoney(minNext)} · Current: {formatMoney(listing.currentBid)}
-        </Text>
-
-        <View
-          style={{
-            flexDirection: "row",
             justifyContent: "center",
-            gap: 10,
-            marginBottom: 28,
           }}
         >
-          {BUMPS.map((b) => (
-            <Pressable
-              key={b}
-              onPress={() => {
-                Haptics.selectionAsync();
-                setAmount(String(listing.currentBid + b));
-              }}
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 10,
-                borderRadius: 999,
-                backgroundColor: COLORS.tealLight,
-              }}
-            >
-              <Text style={{ color: COLORS.tealDark, fontWeight: "700", fontSize: 14 }}>
-                +{formatMoney(b)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+          <Minus color={amount <= minNext ? COLORS.muted : COLORS.tealDark} size={20} strokeWidth={2.5} />
+        </Pressable>
 
-        <View
-          style={{
-            backgroundColor: COLORS.tealLight,
-            borderRadius: 14,
-            padding: 14,
-            flexDirection: "row",
-            gap: 10,
-            marginBottom: 24,
-          }}
-        >
-          <ShieldCheck color={COLORS.tealDark} size={18} />
-          <Text style={{ color: COLORS.tealDark, fontSize: 13, flex: 1, lineHeight: 19 }}>
-            Bids are binding. If you win, you must pay or lose your standing.
-          </Text>
-        </View>
+        <Text style={{ fontSize: 42, fontWeight: "800", color: COLORS.teal }}>
+          {formatMoney(amount)}
+        </Text>
 
         <Pressable
-          testID="confirm-bid-button"
-          onPress={submitBid}
-          disabled={!valid}
-          style={{ opacity: valid ? 1 : 0.5 }}
+          testID="bid-increment"
+          onPress={() => adjust(1)}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            backgroundColor: COLORS.tealLight,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
-          <LinearGradient
-            colors={[COLORS.teal, COLORS.tealDark]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+          <Plus color={COLORS.tealDark} size={20} strokeWidth={2.5} />
+        </Pressable>
+      </View>
+
+      <Text style={{ color: COLORS.muted, fontSize: 13, marginBottom: 12, textAlign: "center" }}>
+        Min bid: {formatMoney(minNext)} · Current: {formatMoney(listing.currentBid)}
+      </Text>
+
+      {/* Quick bump buttons */}
+      <View style={{ flexDirection: "row", justifyContent: "center", gap: 10, marginBottom: 28 }}>
+        {BUMPS.map((b) => (
+          <Pressable
+            key={b}
+            testID={`bump-${b}`}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setAmount(listing.currentBid + b);
+            }}
             style={{
-              height: 56,
-              borderRadius: 28,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              borderRadius: 999,
+              backgroundColor: COLORS.tealLight,
             }}
           >
-            <Gavel color="#fff" size={20} />
-            <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
-              {valid ? `Bid ${formatMoney(parsed)}` : "Enter a valid amount"}
+            <Text style={{ color: COLORS.tealDark, fontWeight: "700", fontSize: 14 }}>
+              +{formatMoney(b)}
             </Text>
-          </LinearGradient>
-        </Pressable>
-      </SafeAreaView>
+          </Pressable>
+        ))}
+      </View>
+
+      <View
+        style={{
+          backgroundColor: COLORS.tealLight,
+          borderRadius: 14,
+          padding: 14,
+          flexDirection: "row",
+          gap: 10,
+          marginBottom: 24,
+        }}
+      >
+        <ShieldCheck color={COLORS.tealDark} size={18} />
+        <Text style={{ color: COLORS.tealDark, fontSize: 13, flex: 1, lineHeight: 19 }}>
+          Bids are binding. If you win, you must pay or lose your standing.
+        </Text>
+      </View>
+
+      <Pressable
+        testID="confirm-bid-button"
+        onPress={submitBid}
+        disabled={!valid}
+        style={{ opacity: valid ? 1 : 0.5 }}
+      >
+        <LinearGradient
+          colors={[COLORS.teal, COLORS.tealDark]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{
+            height: 56,
+            borderRadius: 28,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
+          <Gavel color="#fff" size={20} />
+          <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
+            {valid ? `Bid ${formatMoney(amount)}` : "Enter a valid amount"}
+          </Text>
+        </LinearGradient>
+      </Pressable>
     </View>
   );
 }
