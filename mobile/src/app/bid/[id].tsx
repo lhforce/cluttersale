@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -61,7 +61,7 @@ export default function BidSheet() {
         backgroundColor: COLORS.bg,
         paddingHorizontal: 24,
         paddingTop: 24,
-        paddingBottom: Math.max(insets.bottom, 16),
+        paddingBottom: Platform.OS === "android" ? Math.max(insets.bottom, 56) : Math.max(insets.bottom, 16),
       }}
     >
       <Text style={{ fontSize: 20, fontWeight: "800", color: COLORS.ink, marginBottom: 4 }}>
