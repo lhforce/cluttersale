@@ -99,7 +99,7 @@ export default function BrowseScreen() {
               </View>
               <View
                 style={{
-                  backgroundColor: COLORS.orange,
+                  backgroundColor: "#FFD0A8",
                   paddingHorizontal: 10,
                   paddingVertical: 6,
                   borderRadius: 999,
@@ -108,8 +108,8 @@ export default function BrowseScreen() {
                   gap: 4,
                 }}
               >
-                <MapPin color="#fff" size={14} />
-                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
+                <MapPin color={COLORS.orange} size={14} />
+                <Text style={{ color: COLORS.orange, fontSize: 12, fontWeight: "700" }}>
                   {searchRadius}mi
                 </Text>
               </View>

@@ -12,11 +12,11 @@ function PostButton({ focused }: { focused: boolean }) {
         width: 56,
         height: 56,
         borderRadius: 28,
-        backgroundColor: COLORS.orange,
+        backgroundColor: "#FFD0A8",
         alignItems: "center",
         justifyContent: "center",
         marginTop: -18,
-        shadowColor: COLORS.orange,
+        shadowColor: "#FFD0A8",
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.35,
         shadowRadius: 10,
@@ -24,7 +24,7 @@ function PostButton({ focused }: { focused: boolean }) {
         opacity: focused ? 0.9 : 1,
       }}
     >
-      <Plus color="#fff" size={30} strokeWidth={3} />
+      <Plus color={COLORS.orange} size={30} strokeWidth={3} />
     </View>
   );
 }
