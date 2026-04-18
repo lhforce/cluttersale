@@ -11,12 +11,14 @@ interface ClutterStore {
   listings: Listing[];
   chats: ChatMessage[];
   searchRadius: number;
+  notificationsEnabled: boolean;
 
   setHasHydrated: (v: boolean) => void;
   completeOnboarding: () => void;
   setUserName: (name: string) => void;
   setUserPhone: (phone: string) => void;
   setSearchRadius: (miles: number) => void;
+  setNotificationsEnabled: (enabled: boolean) => void;
 
   addListing: (l: Listing) => void;
   placeBid: (listingId: string, amount: number) => void;
@@ -39,12 +41,14 @@ export const useClutterStore = create<ClutterStore>()(
       listings: seedListings,
       chats: [],
       searchRadius: 15,
+      notificationsEnabled: true,
 
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       completeOnboarding: () => set({ onboardedAt: Date.now() }),
       setUserName: (name) => set({ user: { ...get().user, name } }),
       setUserPhone: (phone) => set({ user: { ...get().user, phone } }),
       setSearchRadius: (miles) => set({ searchRadius: miles }),
+      setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
 
       addListing: (l) => set({ listings: [l, ...get().listings] }),
 
@@ -149,6 +153,7 @@ export const useClutterStore = create<ClutterStore>()(
         listings: state.listings,
         chats: state.chats,
         searchRadius: state.searchRadius,
+        notificationsEnabled: state.notificationsEnabled,
       }),
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);

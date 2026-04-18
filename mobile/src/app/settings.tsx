@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, ScrollView, TextInput } from "react-native";
+import { View, Text, Pressable, ScrollView, TextInput, Switch, Linking } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Slider from "@react-native-community/slider";
-import { ArrowLeft, MapPin, Bell, Info } from "lucide-react-native";
+import * as Notifications from "expo-notifications";
+import { ArrowLeft, MapPin, Bell } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 
@@ -13,9 +14,24 @@ export default function SettingsScreen() {
   const searchRadius = useClutterStore((s) => s.searchRadius);
   const setSearchRadius = useClutterStore((s) => s.setSearchRadius);
   const setUserName = useClutterStore((s) => s.setUserName);
+  const notificationsEnabled = useClutterStore((s) => s.notificationsEnabled);
+  const setNotificationsEnabled = useClutterStore((s) => s.setNotificationsEnabled);
 
   const [name, setName] = useState(user.name);
   const [radius, setRadius] = useState(searchRadius);
+
+  const handleNotificationsToggle = async (value: boolean) => {
+    if (value) {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status === "granted") {
+        setNotificationsEnabled(true);
+      } else {
+        Linking.openSettings();
+      }
+    } else {
+      setNotificationsEnabled(false);
+    }
+  };
 
   const save = () => {
     if (name.trim()) setUserName(name.trim());
@@ -112,24 +128,34 @@ export default function SettingsScreen() {
           </View>
         </Section>
 
-        {/* Notifications hint */}
+        {/* Notifications */}
         <Section
           icon={<Bell color={COLORS.orange} size={18} />}
           title="Push notifications"
         >
           <View
             style={{
-              backgroundColor: COLORS.orangeLight,
-              borderRadius: 12,
-              padding: 14,
+              backgroundColor: "#fff",
+              borderWidth: 1,
+              borderColor: COLORS.line,
+              borderRadius: 14,
+              paddingHorizontal: 16,
+              paddingVertical: 14,
               flexDirection: "row",
-              gap: 10,
+              alignItems: "center",
+              justifyContent: "space-between",
             }}
           >
-            <Info color={COLORS.orange} size={16} />
-            <Text style={{ color: COLORS.orange, fontSize: 13, flex: 1, lineHeight: 19 }}>
-              Notifications for bids, auction endings, and pickup reminders are enabled by default. Manage in your device settings.
+            <Text style={{ color: COLORS.ink, fontSize: 15 }}>
+              {notificationsEnabled ? "Enabled" : "Disabled"}
             </Text>
+            <Switch
+              testID="notifications-toggle"
+              value={notificationsEnabled}
+              onValueChange={handleNotificationsToggle}
+              trackColor={{ false: COLORS.line, true: COLORS.orange }}
+              thumbColor="#fff"
+            />
           </View>
         </Section>
 
