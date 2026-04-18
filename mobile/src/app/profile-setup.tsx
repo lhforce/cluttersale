@@ -6,6 +6,7 @@ import {
   TextInput,
   ScrollView,
   Image,
+  KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -13,7 +14,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
   ChevronRight,
   Camera,
@@ -193,7 +193,8 @@ export default function ProfileSetup() {
           </Text>
         </View>
 
-        <KeyboardAwareScrollView
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView
           contentContainerStyle={{ padding: 24, paddingBottom: 40 }}
           keyboardShouldPersistTaps="handled"
         >
@@ -473,7 +474,8 @@ export default function ProfileSetup() {
               {error}
             </Text>
           ) : null}
-        </KeyboardAwareScrollView>
+        </ScrollView>
+        </KeyboardAvoidingView>
 
         {/* Bottom button */}
         <View style={{ paddingHorizontal: 24, paddingBottom: 16, gap: 10 }}>
