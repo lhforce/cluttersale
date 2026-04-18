@@ -21,14 +21,21 @@ import {
   Phone,
   MapPin,
   ShieldCheck,
+  FileText,
+  Check,
 } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 
-type Step = "name" | "address" | "phone" | "verify" | "photo";
-const STEPS: Step[] = ["name", "address", "phone", "verify", "photo"];
+type Step = "terms" | "name" | "address" | "phone" | "verify" | "photo";
+const STEPS: Step[] = ["terms", "name", "address", "phone", "verify", "photo"];
 
 const STEP_META: Record<Step, { icon: React.ReactNode; title: string; subtitle: string }> = {
+  terms: {
+    icon: <FileText color={COLORS.teal} size={32} />,
+    title: "Terms & Conditions",
+    subtitle: "Please read and agree before continuing.",
+  },
   name: {
     icon: <User color={COLORS.teal} size={32} />,
     title: "What's your full name?",
@@ -66,6 +73,7 @@ export default function ProfileSetup() {
   const setProfileSetupComplete = useClutterStore((s) => s.setProfileSetupComplete);
 
   const [step, setStep] = useState(0);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
@@ -116,7 +124,13 @@ export default function ProfileSetup() {
   const handleContinue = () => {
     setError(null);
 
-    if (currentStep === "name") {
+    if (currentStep === "terms") {
+      if (!agreedToTerms) {
+        setError("You must agree to the Terms & Conditions to continue.");
+        return;
+      }
+      advance();
+    } else if (currentStep === "name") {
       const parts = name.trim().split(/\s+/);
       if (parts.length < 2 || name.trim().length < 3) {
         setError("Please enter your first and last name.");
@@ -150,7 +164,7 @@ export default function ProfileSetup() {
   };
 
   const isLastStep = currentStep === "photo";
-  const buttonLabel = isLastStep ? "Start selling" : "Continue";
+  const buttonLabel = isLastStep ? "Start selling" : currentStep === "terms" ? "I Agree & Continue" : "Continue";
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
@@ -220,6 +234,111 @@ export default function ProfileSetup() {
           </Text>
 
           {/* Step-specific inputs */}
+          {currentStep === "terms" && (
+            <View style={{ gap: 16 }}>
+              <ScrollView
+                style={{
+                  backgroundColor: "#fff",
+                  borderWidth: 1,
+                  borderColor: COLORS.line,
+                  borderRadius: 14,
+                  maxHeight: 300,
+                }}
+                contentContainerStyle={{ padding: 16 }}
+                nestedScrollEnabled
+              >
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 8 }}>
+                  clutter.sale Terms of Service
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  Last updated: January 1, 2025
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  1. Acceptance of Terms
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  By using clutter.sale, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use our platform.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  2. Peer-to-Peer Marketplace
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  clutter.sale connects buyers and sellers but is not a party to any transaction. We are not responsible for the quality, safety, or legality of items listed, the accuracy of listings, or the ability of sellers to sell or buyers to pay.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  3. Binding Bids
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  All bids placed on clutter.sale are legally binding. By placing a bid, you commit to purchasing the item at that price if you are the winning bidder. Failure to complete a transaction may result in account suspension.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  4. Safe Pickups
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  We strongly recommend conducting pickups in safe, public locations. clutter.sale is not responsible for any incidents that occur during item exchanges. Users assume all risk associated with in-person meetups.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  5. Escrow & Payments
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  Payments are held in escrow until both parties confirm pickup completion. clutter.sale charges a 10% platform fee on completed transactions. Funds are released to sellers within 1–3 business days after confirmation.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  6. Prohibited Items
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  You may not list illegal items, weapons, counterfeit goods, hazardous materials, or any items prohibited by applicable law. Violations will result in immediate account termination and may be reported to law enforcement.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  7. Privacy
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 12 }}>
+                  Your use of clutter.sale is subject to our Privacy Policy. We collect and use your information as described therein, including your name, phone number, and address for verification and transaction purposes.
+                </Text>
+                <Text style={{ color: COLORS.ink, fontSize: 13, lineHeight: 20, fontWeight: "700", marginBottom: 4 }}>
+                  8. Limitation of Liability
+                </Text>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 20, marginBottom: 4 }}>
+                  To the fullest extent permitted by law, clutter.sale shall not be liable for any indirect, incidental, or consequential damages arising from your use of the platform.
+                </Text>
+              </ScrollView>
+
+              <Pressable
+                testID="terms-checkbox"
+                onPress={() => setAgreedToTerms((v) => !v)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: 14,
+                  backgroundColor: agreedToTerms ? `${COLORS.teal}10` : "#fff",
+                  borderWidth: 1.5,
+                  borderColor: agreedToTerms ? COLORS.teal : COLORS.line,
+                  borderRadius: 14,
+                }}
+              >
+                <View
+                  style={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: 6,
+                    borderWidth: 2,
+                    borderColor: agreedToTerms ? COLORS.teal : COLORS.line,
+                    backgroundColor: agreedToTerms ? COLORS.teal : "transparent",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {agreedToTerms ? <Check color="#fff" size={14} strokeWidth={3} /> : null}
+                </View>
+                <Text style={{ flex: 1, fontSize: 14, color: COLORS.ink, lineHeight: 20 }}>
+                  I have read and agree to the{" "}
+                  <Text style={{ fontWeight: "700", color: COLORS.teal }}>Terms & Conditions</Text>
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
           {currentStep === "name" && (
             <TextInput
               testID="name-input"
