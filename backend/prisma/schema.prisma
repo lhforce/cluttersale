@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String       @id @default(cuid())
+  name           String
+  email          String       @unique
+  emailVerified  Boolean      @default(false)
+  image          String?
+  role           String       @default("user")
+  status         String       @default("active")
+  phone          String?
+  rating         Float        @default(5.0)
+  completedDeals Int          @default(0)
+  balance        Float        @default(0.0)
+  zipcode        String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  sessions       Session[]
+  accounts       Account[]
+  listings       Listing[]
+  bids           Bid[]
+  disputesAsBuyer  Dispute[]  @relation("BuyerDisputes")
+  disputesAsSeller Dispute[]  @relation("SellerDisputes")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model Listing {
+  id            String    @id @default(cuid())
+  title         String
+  description   String
+  photos        String
+  condition     String
+  category      String
+  pickupType    String
+  pickupAddress String?
+  lat           Float?
+  lng           Float?
+  sellerId      String
+  minBid        Float
+  currentBid    Float?
+  status        String    @default("live")
+  endsAt        DateTime
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  seller        User      @relation(fields: [sellerId], references: [id])
+  bids          Bid[]
+  disputes      Dispute[]
+}
+
+model Bid {
+  id        String   @id @default(cuid())
+  listingId String
+  bidderId  String
+  amount    Float
+  placedAt  DateTime @default(now())
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  bidder    User     @relation(fields: [bidderId], references: [id])
+}
+
+model Dispute {
+  id          String    @id @default(cuid())
+  listingId   String
+  buyerId     String
+  sellerId    String
+  reason      String
+  description String?
+  status      String    @default("open")
+  resolution  String?
+  resolvedBy  String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  listing     Listing   @relation(fields: [listingId], references: [id])
+  buyer       User      @relation("BuyerDisputes", fields: [buyerId], references: [id])
+  seller      User      @relation("SellerDisputes", fields: [sellerId], references: [id])
+}
+
+model CouponCode {
+  id            String    @id @default(cuid())
+  code          String    @unique
+  description   String?
+  discountType  String
+  discountValue Float
+  usageLimit    Int?
+  usedCount     Int       @default(0)
+  isActive      Boolean   @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}

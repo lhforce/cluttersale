@@ -18,6 +18,7 @@ import {
   BadgeCheck,
   LogOut,
   TrendingUp,
+  ShieldCheck,
 } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
@@ -402,6 +403,24 @@ export default function ProfileScreen() {
             danger
           />
         </View>
+
+        {/* Admin Access */}
+        <Pressable
+          onPress={() => router.push("/admin-login" as any)}
+          testID="admin-access-button"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            marginTop: 8,
+            marginBottom: 8,
+            paddingVertical: 10,
+          }}
+        >
+          <ShieldCheck size={14} color="#7C8A86" />
+          <Text style={{ color: "#7C8A86", fontSize: 13 }}>Admin Access</Text>
+        </Pressable>
 
         <Text
           style={{

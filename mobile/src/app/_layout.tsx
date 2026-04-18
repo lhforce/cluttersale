@@ -19,6 +19,8 @@ function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="(admin)" />
+      <Stack.Screen name="admin-login" />
       <Stack.Screen name="onboarding" />
       <Stack.Screen name="profile-setup" />
       <Stack.Screen

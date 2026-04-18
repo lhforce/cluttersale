@@ -8,6 +8,14 @@ const envSchema = z.object({
   // Server Configuration
   PORT: z.string().optional().default("3000"),
   NODE_ENV: z.string().optional(),
+  BACKEND_URL: z.string().optional().default("http://localhost:3000"),
+  // Database
+  DATABASE_URL: z.string().default("file:./dev.db"),
+  // Better Auth
+  BETTER_AUTH_SECRET: z.string().min(1, "BETTER_AUTH_SECRET is required"),
+  // Admin credentials
+  ADMIN_EMAIL: z.string().email().default("admin@cluttersale.com"),
+  ADMIN_PASSWORD: z.string().min(8).default("Admin1234!"),
 });
 
 /**
