@@ -34,6 +34,7 @@ export default function BrowseScreen() {
   const router = useRouter();
   const hasHydrated = useClutterStore((s) => s._hasHydrated);
   const onboardedAt = useClutterStore((s) => s.onboardedAt);
+  const profileSetupComplete = useClutterStore((s) => s.profileSetupComplete);
   const listings = useClutterStore((s) => s.listings);
   const searchRadius = useClutterStore((s) => s.searchRadius);
   const [query, setQuery] = useState("");
@@ -51,9 +52,12 @@ export default function BrowseScreen() {
     );
   }
 
-  // After hydration: redirect new users to onboarding
+  // After hydration: redirect new users to onboarding or profile setup
   if (!onboardedAt) {
     return <Redirect href="/onboarding" />;
+  }
+  if (!profileSetupComplete) {
+    return <Redirect href="/profile-setup" />;
   }
 
   const filtered = listings.filter((l) => {

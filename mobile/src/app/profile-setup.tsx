@@ -1,0 +1,404 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  Pressable,
+  TextInput,
+  ScrollView,
+  Image,
+  Platform,
+} from "react-native";
+import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import * as ImagePicker from "expo-image-picker";
+import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import {
+  ChevronRight,
+  Camera,
+  User,
+  Phone,
+  MapPin,
+  ShieldCheck,
+} from "lucide-react-native";
+import { COLORS } from "@/lib/theme";
+import { useClutterStore } from "@/lib/state/clutter-store";
+
+type Step = "name" | "address" | "phone" | "verify" | "photo";
+const STEPS: Step[] = ["name", "address", "phone", "verify", "photo"];
+
+const STEP_META: Record<Step, { icon: React.ReactNode; title: string; subtitle: string }> = {
+  name: {
+    icon: <User color={COLORS.teal} size={32} />,
+    title: "What's your full name?",
+    subtitle: "This will be shown to buyers and sellers.",
+  },
+  address: {
+    icon: <MapPin color={COLORS.teal} size={32} />,
+    title: "What's your address?",
+    subtitle: "Used to calculate pickup distance for listings.",
+  },
+  phone: {
+    icon: <Phone color={COLORS.teal} size={32} />,
+    title: "Your phone number",
+    subtitle: "We'll send you a verification code.",
+  },
+  verify: {
+    icon: <ShieldCheck color={COLORS.teal} size={32} />,
+    title: "Enter the code",
+    subtitle: "We sent a 6-digit code to your number.",
+  },
+  photo: {
+    icon: <Camera color={COLORS.teal} size={32} />,
+    title: "Add a profile photo",
+    subtitle: "Optional — helps build trust with buyers and sellers.",
+  },
+};
+
+export default function ProfileSetup() {
+  const router = useRouter();
+  const completeOnboarding = useClutterStore((s) => s.completeOnboarding);
+  const setUserName = useClutterStore((s) => s.setUserName);
+  const setUserPhone = useClutterStore((s) => s.setUserPhone);
+  const storeSetAddress = useClutterStore((s) => s.setAddress);
+  const storeSetAvatar = useClutterStore((s) => s.setAvatar);
+  const setProfileSetupComplete = useClutterStore((s) => s.setProfileSetupComplete);
+
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [generatedCode, setGeneratedCode] = useState("");
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const currentStep = STEPS[step];
+  const meta = STEP_META[currentStep];
+
+  const formatPhone = (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 10);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  };
+
+  const pickPhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setAvatar(result.assets[0].uri);
+    }
+  };
+
+  const advance = () => {
+    setError(null);
+    Haptics.selectionAsync();
+    setStep((s) => s + 1);
+  };
+
+  const finish = () => {
+    setUserName(name.trim());
+    setUserPhone(phone);
+    storeSetAddress(address.trim());
+    if (avatar) storeSetAvatar(avatar);
+    setProfileSetupComplete(true);
+    completeOnboarding();
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.replace("/(tabs)");
+  };
+
+  const handleContinue = () => {
+    setError(null);
+
+    if (currentStep === "name") {
+      const parts = name.trim().split(/\s+/);
+      if (parts.length < 2 || name.trim().length < 3) {
+        setError("Please enter your first and last name.");
+        return;
+      }
+      advance();
+    } else if (currentStep === "address") {
+      if (address.trim().length < 5) {
+        setError("Please enter a valid address.");
+        return;
+      }
+      advance();
+    } else if (currentStep === "phone") {
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length < 10) {
+        setError("Please enter a valid 10-digit phone number.");
+        return;
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      setGeneratedCode(code);
+      advance();
+    } else if (currentStep === "verify") {
+      if (otp.trim() !== generatedCode) {
+        setError("Incorrect code. Please try again.");
+        return;
+      }
+      advance();
+    } else if (currentStep === "photo") {
+      finish();
+    }
+  };
+
+  const isLastStep = currentStep === "photo";
+  const buttonLabel = isLastStep ? "Start selling" : "Continue";
+
+  return (
+    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+      <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+        {/* Progress bar */}
+        <View style={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 4 }}>
+          <View
+            style={{
+              height: 4,
+              backgroundColor: COLORS.line,
+              borderRadius: 2,
+              overflow: "hidden",
+            }}
+          >
+            <View
+              style={{
+                height: 4,
+                width: `${((step + 1) / STEPS.length) * 100}%`,
+                backgroundColor: COLORS.teal,
+                borderRadius: 2,
+              }}
+            />
+          </View>
+          <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 6 }}>
+            Step {step + 1} of {STEPS.length}
+          </Text>
+        </View>
+
+        <KeyboardAwareScrollView
+          contentContainerStyle={{ padding: 24, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Icon + heading */}
+          <View
+            style={{
+              width: 72,
+              height: 72,
+              borderRadius: 36,
+              backgroundColor: `${COLORS.teal}15`,
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 20,
+            }}
+          >
+            {meta.icon}
+          </View>
+          <Text
+            style={{
+              fontSize: 26,
+              fontWeight: "800",
+              color: COLORS.ink,
+              marginBottom: 6,
+              lineHeight: 32,
+            }}
+          >
+            {meta.title}
+          </Text>
+          <Text
+            style={{
+              fontSize: 15,
+              color: COLORS.muted,
+              marginBottom: 28,
+              lineHeight: 22,
+            }}
+          >
+            {meta.subtitle}
+          </Text>
+
+          {/* Step-specific inputs */}
+          {currentStep === "name" && (
+            <TextInput
+              testID="name-input"
+              value={name}
+              onChangeText={setName}
+              placeholder="Jane Smith"
+              placeholderTextColor={COLORS.muted}
+              autoCapitalize="words"
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={handleContinue}
+              style={inputStyle}
+            />
+          )}
+
+          {currentStep === "address" && (
+            <TextInput
+              testID="address-input"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="123 Main St, City, State, ZIP"
+              placeholderTextColor={COLORS.muted}
+              autoCapitalize="words"
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={handleContinue}
+              style={inputStyle}
+            />
+          )}
+
+          {currentStep === "phone" && (
+            <TextInput
+              testID="phone-input"
+              value={phone}
+              onChangeText={(t) => setPhone(formatPhone(t))}
+              placeholder="(555) 000-0000"
+              placeholderTextColor={COLORS.muted}
+              keyboardType="phone-pad"
+              autoFocus
+              style={inputStyle}
+            />
+          )}
+
+          {currentStep === "verify" && (
+            <View style={{ gap: 12 }}>
+              <TextInput
+                testID="otp-input"
+                value={otp}
+                onChangeText={(t) => setOtp(t.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                placeholderTextColor={COLORS.muted}
+                keyboardType="number-pad"
+                autoFocus
+                maxLength={6}
+                style={[inputStyle, { fontSize: 28, letterSpacing: 8, textAlign: "center" }]}
+              />
+              <View
+                style={{
+                  backgroundColor: `${COLORS.teal}12`,
+                  borderRadius: 10,
+                  padding: 12,
+                  flexDirection: "row",
+                  gap: 8,
+                  alignItems: "flex-start",
+                }}
+              >
+                <ShieldCheck color={COLORS.teal} size={15} style={{ marginTop: 1 }} />
+                <Text style={{ color: COLORS.teal, fontSize: 13, flex: 1, lineHeight: 19 }}>
+                  Demo mode — your code is{" "}
+                  <Text style={{ fontWeight: "800" }}>{generatedCode}</Text>
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {currentStep === "photo" && (
+            <View style={{ gap: 16 }}>
+              <Pressable
+                testID="pick-photo-button"
+                onPress={pickPhoto}
+                style={{
+                  alignSelf: "center",
+                  width: 120,
+                  height: 120,
+                  borderRadius: 60,
+                  overflow: "hidden",
+                  backgroundColor: `${COLORS.teal}15`,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderWidth: 2,
+                  borderColor: avatar ? COLORS.teal : COLORS.line,
+                  borderStyle: "dashed",
+                }}
+              >
+                {avatar ? (
+                  <Image
+                    source={{ uri: avatar }}
+                    style={{ width: 120, height: 120, borderRadius: 60 }}
+                  />
+                ) : (
+                  <View style={{ alignItems: "center", gap: 6 }}>
+                    <Camera color={COLORS.teal} size={32} />
+                    <Text style={{ color: COLORS.teal, fontSize: 12, fontWeight: "600" }}>
+                      Tap to add
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+
+              {!avatar && (
+                <View
+                  style={{
+                    backgroundColor: `${COLORS.teal}10`,
+                    borderRadius: 12,
+                    padding: 14,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 }}>
+                    No photo? No problem — we'll create an avatar from your initials.
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {error ? (
+            <Text
+              testID="setup-error"
+              style={{ color: "#ef4444", fontSize: 13, marginTop: 10, fontWeight: "600" }}
+            >
+              {error}
+            </Text>
+          ) : null}
+        </KeyboardAwareScrollView>
+
+        {/* Bottom button */}
+        <View style={{ paddingHorizontal: 24, paddingBottom: 16, gap: 10 }}>
+          <Pressable onPress={handleContinue} testID="setup-continue-button">
+            <LinearGradient
+              colors={[COLORS.teal, COLORS.tealDark]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                height: 56,
+                borderRadius: 28,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+              }}
+            >
+              <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
+                {buttonLabel}
+              </Text>
+              <ChevronRight color="#fff" size={22} />
+            </LinearGradient>
+          </Pressable>
+
+          {currentStep === "photo" && (
+            <Pressable onPress={finish} testID="skip-photo-button" style={{ alignItems: "center", paddingVertical: 8 }}>
+              <Text style={{ color: COLORS.muted, fontSize: 15, fontWeight: "600" }}>
+                Skip for now
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const inputStyle = {
+  backgroundColor: "#fff",
+  borderWidth: 1,
+  borderColor: COLORS.line,
+  borderRadius: 14,
+  paddingHorizontal: 16,
+  paddingVertical: 14,
+  fontSize: 16,
+  color: COLORS.ink,
+};

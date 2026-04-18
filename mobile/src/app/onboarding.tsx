@@ -19,7 +19,6 @@ import Animated, {
 import { Camera, Gavel, HandCoins, ChevronRight } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "@/lib/theme";
-import { useClutterStore } from "@/lib/state/clutter-store";
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -52,7 +51,6 @@ const slides = [
 
 export default function Onboarding() {
   const router = useRouter();
-  const completeOnboarding = useClutterStore((s) => s.completeOnboarding);
   const scrollRef = useRef<ScrollView>(null);
   const [page, setPage] = useState(0);
 
@@ -66,14 +64,12 @@ export default function Onboarding() {
     if (page < slides.length - 1) {
       scrollRef.current?.scrollTo({ x: (page + 1) * SCREEN_W, animated: true });
     } else {
-      completeOnboarding();
-      router.replace("/(tabs)");
+      router.replace("/profile-setup");
     }
   };
 
   const skip = () => {
-    completeOnboarding();
-    router.replace("/(tabs)");
+    router.replace("/profile-setup");
   };
 
   return (

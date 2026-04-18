@@ -62,6 +62,8 @@ export interface UserProfile {
   id: string;
   name: string;
   phone: string;
+  address?: string;
+  avatar?: string;
   rating: number;
   completedDeals: number;
   zipcode: string;

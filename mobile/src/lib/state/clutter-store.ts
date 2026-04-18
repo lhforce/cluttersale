@@ -7,6 +7,7 @@ import { seedListings, currentUser } from "@/lib/mockData";
 interface ClutterStore {
   _hasHydrated: boolean;
   onboardedAt: number | null;
+  profileSetupComplete: boolean;
   user: UserProfile;
   listings: Listing[];
   chats: ChatMessage[];
@@ -15,8 +16,11 @@ interface ClutterStore {
 
   setHasHydrated: (v: boolean) => void;
   completeOnboarding: () => void;
+  setProfileSetupComplete: (v: boolean) => void;
   setUserName: (name: string) => void;
   setUserPhone: (phone: string) => void;
+  setAddress: (address: string) => void;
+  setAvatar: (uri: string) => void;
   setSearchRadius: (miles: number) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
 
@@ -37,6 +41,7 @@ export const useClutterStore = create<ClutterStore>()(
     (set, get) => ({
       _hasHydrated: false,
       onboardedAt: null,
+      profileSetupComplete: false,
       user: currentUser,
       listings: seedListings,
       chats: [],
@@ -45,8 +50,11 @@ export const useClutterStore = create<ClutterStore>()(
 
       setHasHydrated: (v) => set({ _hasHydrated: v }),
       completeOnboarding: () => set({ onboardedAt: Date.now() }),
+      setProfileSetupComplete: (v) => set({ profileSetupComplete: v }),
       setUserName: (name) => set({ user: { ...get().user, name } }),
       setUserPhone: (phone) => set({ user: { ...get().user, phone } }),
+      setAddress: (address) => set({ user: { ...get().user, address } }),
+      setAvatar: (uri) => set({ user: { ...get().user, avatar: uri } }),
       setSearchRadius: (miles) => set({ searchRadius: miles }),
       setNotificationsEnabled: (enabled) => set({ notificationsEnabled: enabled }),
 
@@ -149,6 +157,7 @@ export const useClutterStore = create<ClutterStore>()(
       // Exclude _hasHydrated from persistence — it's always false on startup
       partialize: (state) => ({
         onboardedAt: state.onboardedAt,
+        profileSetupComplete: state.profileSetupComplete,
         user: state.user,
         listings: state.listings,
         chats: state.chats,

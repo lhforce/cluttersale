@@ -20,6 +20,7 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="onboarding" />
+      <Stack.Screen name="profile-setup" />
       <Stack.Screen
         name="listing/[id]"
         options={{ presentation: "card", animation: "slide_from_right" }}
