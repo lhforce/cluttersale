@@ -10,7 +10,7 @@ import {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import {
   ArrowLeft,
@@ -46,6 +46,7 @@ const PICKUP_LABEL: Record<string, { label: string; color: string }> = {
 export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const listings = useClutterStore((s) => s.listings);
   const me = useClutterStore((s) => s.user);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -604,7 +605,7 @@ export default function ListingDetail() {
             borderTopWidth: 1,
             borderTopColor: COLORS.line,
             padding: 16,
-            paddingBottom: 34,
+            paddingBottom: Math.max(insets.bottom, 16),
           }}
         >
           <Pressable testID="place-bid-button" onPress={onBid}>
@@ -641,7 +642,7 @@ export default function ListingDetail() {
             borderTopWidth: 1,
             borderTopColor: COLORS.line,
             padding: 16,
-            paddingBottom: 34,
+            paddingBottom: Math.max(insets.bottom, 16),
           }}
         >
           <Pressable testID="pay-button" onPress={onPay}>
@@ -678,7 +679,7 @@ export default function ListingDetail() {
             borderTopWidth: 1,
             borderTopColor: COLORS.line,
             padding: 16,
-            paddingBottom: 34,
+            paddingBottom: Math.max(insets.bottom, 16),
             flexDirection: "row",
             gap: 10,
           }}
@@ -735,7 +736,7 @@ export default function ListingDetail() {
             borderTopWidth: 1,
             borderTopColor: COLORS.line,
             padding: 16,
-            paddingBottom: 34,
+            paddingBottom: Math.max(insets.bottom, 16),
           }}
         >
           <View
