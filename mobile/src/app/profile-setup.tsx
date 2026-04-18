@@ -30,36 +30,42 @@ import { useClutterStore } from "@/lib/state/clutter-store";
 type Step = "terms" | "name" | "address" | "phone" | "verify" | "photo";
 const STEPS: Step[] = ["terms", "name", "address", "phone", "verify", "photo"];
 
-const STEP_META: Record<Step, { icon: React.ReactNode; title: string; subtitle: string }> = {
+const STEP_META: Record<Step, { icon: React.ReactNode; iconBg: string; title: string; subtitle: string }> = {
   terms: {
-    icon: <FileText color={COLORS.teal} size={32} />,
-    title: "Terms & Conditions",
-    subtitle: "Please read and agree before continuing.",
+    icon: <FileText color="#fff" size={36} />,
+    iconBg: COLORS.teal,
+    title: "Quick terms — we keep it simple",
+    subtitle: "Just a few ground rules so everyone stays safe and happy.",
   },
   name: {
-    icon: <User color={COLORS.teal} size={32} />,
-    title: "What's your full name?",
-    subtitle: "This will be shown to buyers and sellers.",
+    icon: <User color="#fff" size={36} />,
+    iconBg: COLORS.orange,
+    title: "What should we call you?",
+    subtitle: "Your name builds local trust. First name + last initial shows on bids.",
   },
   address: {
-    icon: <MapPin color={COLORS.teal} size={32} />,
-    title: "What's your address?",
-    subtitle: "Used to calculate pickup distance for listings.",
+    icon: <MapPin color="#fff" size={36} />,
+    iconBg: COLORS.teal,
+    title: "Where are you located?",
+    subtitle: "We show listings near you. We never share your exact address.",
   },
   phone: {
-    icon: <Phone color={COLORS.teal} size={32} />,
+    icon: <Phone color="#fff" size={36} />,
+    iconBg: COLORS.orange,
     title: "Your phone number",
-    subtitle: "We'll send you a verification code.",
+    subtitle: "Quick verification keeps the marketplace safe and scam-free.",
   },
   verify: {
-    icon: <ShieldCheck color={COLORS.teal} size={32} />,
+    icon: <ShieldCheck color="#fff" size={36} />,
+    iconBg: COLORS.teal,
     title: "Enter the code",
     subtitle: "We sent a 6-digit code to your number.",
   },
   photo: {
-    icon: <Camera color={COLORS.teal} size={32} />,
-    title: "Add a profile photo",
-    subtitle: "Optional — helps build trust with buyers and sellers.",
+    icon: <Camera color="#fff" size={36} />,
+    iconBg: COLORS.orange,
+    title: "Add a profile photo (optional)",
+    subtitle: "No photo? No problem — we'll make a cute avatar from your initials.",
   },
 };
 
@@ -189,7 +195,15 @@ export default function ProfileSetup() {
   };
 
   const isLastStep = currentStep === "photo";
-  const buttonLabel = isLastStep ? "Start selling" : currentStep === "terms" ? "I Agree & Continue" : "Continue";
+  const buttonLabel = isLastStep
+    ? "Start selling 🎉"
+    : currentStep === "terms"
+    ? "I Agree & Continue"
+    : "Continue";
+  const buttonColor: [string, string] =
+    currentStep === "terms" || currentStep === "photo"
+      ? [COLORS.orange, "#E65100"]
+      : [COLORS.teal, COLORS.tealDark];
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
@@ -226,24 +240,41 @@ export default function ProfileSetup() {
           {/* Icon + heading */}
           <View
             style={{
-              width: 72,
-              height: 72,
-              borderRadius: 36,
-              backgroundColor: `${COLORS.teal}15`,
+              width: 86,
+              height: 86,
+              borderRadius: 43,
+              backgroundColor: `${meta.iconBg}18`,
               alignItems: "center",
               justifyContent: "center",
-              marginBottom: 20,
+              marginBottom: 24,
             }}
           >
-            {meta.icon}
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                backgroundColor: meta.iconBg,
+                alignItems: "center",
+                justifyContent: "center",
+                shadowColor: meta.iconBg,
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.3,
+                shadowRadius: 12,
+                elevation: 6,
+              }}
+            >
+              {meta.icon}
+            </View>
           </View>
           <Text
             style={{
               fontSize: 26,
-              fontWeight: "800",
+              fontWeight: "900",
               color: COLORS.ink,
-              marginBottom: 6,
+              marginBottom: 8,
               lineHeight: 32,
+              letterSpacing: -0.5,
             }}
           >
             {meta.title}
@@ -251,9 +282,9 @@ export default function ProfileSetup() {
           <Text
             style={{
               fontSize: 15,
-              color: COLORS.muted,
+              color: COLORS.inkSoft,
               marginBottom: 28,
-              lineHeight: 22,
+              lineHeight: 23,
             }}
           >
             {meta.subtitle}
@@ -336,30 +367,30 @@ export default function ProfileSetup() {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 12,
-                  padding: 14,
-                  backgroundColor: agreedToTerms ? `${COLORS.teal}10` : "#fff",
+                  padding: 16,
+                  backgroundColor: agreedToTerms ? `${COLORS.orange}10` : "#fff",
                   borderWidth: 1.5,
-                  borderColor: agreedToTerms ? COLORS.teal : COLORS.line,
-                  borderRadius: 14,
+                  borderColor: agreedToTerms ? COLORS.orange : COLORS.line,
+                  borderRadius: 16,
                 }}
               >
                 <View
                   style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: 6,
+                    width: 26,
+                    height: 26,
+                    borderRadius: 8,
                     borderWidth: 2,
-                    borderColor: agreedToTerms ? COLORS.teal : COLORS.line,
-                    backgroundColor: agreedToTerms ? COLORS.teal : "transparent",
+                    borderColor: agreedToTerms ? COLORS.orange : COLORS.line,
+                    backgroundColor: agreedToTerms ? COLORS.orange : "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
                   {agreedToTerms ? <Check color="#fff" size={14} strokeWidth={3} /> : null}
                 </View>
-                <Text style={{ flex: 1, fontSize: 14, color: COLORS.ink, lineHeight: 20 }}>
+                <Text style={{ flex: 1, fontSize: 15, color: COLORS.ink, lineHeight: 22 }}>
                   I have read and agree to the{" "}
-                  <Text style={{ fontWeight: "700", color: COLORS.teal }}>Terms & Conditions</Text>
+                  <Text style={{ fontWeight: "800", color: COLORS.orange }}>Terms & Conditions</Text>
                 </Text>
               </Pressable>
             </View>
@@ -486,33 +517,37 @@ export default function ProfileSetup() {
           )}
 
           {currentStep === "photo" && (
-            <View style={{ gap: 16 }}>
+            <View style={{ gap: 20, alignItems: "center" }}>
               <Pressable
                 testID="pick-photo-button"
                 onPress={pickPhoto}
                 style={{
-                  alignSelf: "center",
-                  width: 120,
-                  height: 120,
-                  borderRadius: 60,
+                  width: 140,
+                  height: 140,
+                  borderRadius: 70,
                   overflow: "hidden",
-                  backgroundColor: `${COLORS.teal}15`,
+                  backgroundColor: avatar ? "transparent" : `${COLORS.orange}14`,
                   alignItems: "center",
                   justifyContent: "center",
-                  borderWidth: 2,
-                  borderColor: avatar ? COLORS.teal : COLORS.line,
-                  borderStyle: "dashed",
+                  borderWidth: avatar ? 3 : 2,
+                  borderColor: avatar ? COLORS.orange : COLORS.line,
+                  borderStyle: avatar ? "solid" : "dashed",
+                  shadowColor: avatar ? COLORS.orange : "transparent",
+                  shadowOffset: { width: 0, height: 6 },
+                  shadowOpacity: 0.25,
+                  shadowRadius: 12,
+                  elevation: avatar ? 6 : 0,
                 }}
               >
                 {avatar ? (
                   <Image
                     source={{ uri: avatar }}
-                    style={{ width: 120, height: 120, borderRadius: 60 }}
+                    style={{ width: 140, height: 140, borderRadius: 70 }}
                   />
                 ) : (
-                  <View style={{ alignItems: "center", gap: 6 }}>
-                    <Camera color={COLORS.teal} size={32} />
-                    <Text style={{ color: COLORS.teal, fontSize: 12, fontWeight: "600" }}>
+                  <View style={{ alignItems: "center", gap: 8 }}>
+                    <Camera color={COLORS.orange} size={40} />
+                    <Text style={{ color: COLORS.orange, fontSize: 13, fontWeight: "700" }}>
                       Tap to add
                     </Text>
                   </View>
@@ -522,14 +557,16 @@ export default function ProfileSetup() {
               {!avatar && (
                 <View
                   style={{
-                    backgroundColor: `${COLORS.teal}10`,
-                    borderRadius: 12,
-                    padding: 14,
+                    backgroundColor: `${COLORS.orange}10`,
+                    borderRadius: 14,
+                    padding: 16,
                     alignItems: "center",
+                    borderWidth: 1,
+                    borderColor: `${COLORS.orange}20`,
                   }}
                 >
-                  <Text style={{ color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 }}>
-                    No photo? No problem — we'll create an avatar from your initials.
+                  <Text style={{ color: COLORS.inkSoft, fontSize: 14, textAlign: "center", lineHeight: 21 }}>
+                    No photo? No problem — we'll generate a cute avatar from your initials automatically. 👋
                   </Text>
                 </View>
               )}
@@ -551,16 +588,21 @@ export default function ProfileSetup() {
         <View style={{ paddingHorizontal: 24, paddingBottom: 16, gap: 10 }}>
           <Pressable onPress={handleContinue} testID="setup-continue-button">
             <LinearGradient
-              colors={[COLORS.teal, COLORS.tealDark]}
+              colors={buttonColor}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
-                height: 56,
-                borderRadius: 28,
+                height: 58,
+                borderRadius: 29,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
                 gap: 8,
+                shadowColor: buttonColor[0],
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.28,
+                shadowRadius: 12,
+                elevation: 6,
               }}
             >
               <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
