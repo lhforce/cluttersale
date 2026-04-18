@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Listing, Bid, UserProfile, ChatMessage } from "@/lib/types";
 import { seedListings, currentUser } from "@/lib/mockData";
+import { formatBidderName } from "@/lib/format";
 
 interface ClutterStore {
   _hasHydrated: boolean;
@@ -65,7 +66,7 @@ export const useClutterStore = create<ClutterStore>()(
         const newBid: Bid = {
           id: `bid-${Date.now()}`,
           bidderId: me.id,
-          bidderName: me.name,
+          bidderName: formatBidderName(me.name),
           bidderRating: me.rating,
           amount,
           placedAt: Date.now(),
