@@ -1,6 +1,7 @@
 import React from "react";
 import { Tabs } from "expo-router";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Home, Gavel, Plus, User } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 
@@ -29,6 +30,9 @@ function PostButton({ focused }: { focused: boolean }) {
 }
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 8);
+
   return (
     <Tabs
       screenOptions={{
@@ -37,9 +41,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: "#fff",
           borderTopColor: COLORS.line,
-          height: 84,
+          height: 56 + bottomPadding,
           paddingTop: 8,
-          paddingBottom: 24,
+          paddingBottom: bottomPadding,
         },
         tabBarLabelStyle: {
           fontSize: 11,
