@@ -5,12 +5,14 @@ import {
   Pressable,
   FlatList,
   TextInput,
+  Platform,
+  KeyboardAvoidingView,
 } from "react-native";
+import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { ArrowLeft, Send, ShieldCheck } from "lucide-react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { timeAgo } from "@/lib/format";
@@ -46,15 +48,12 @@ export default function ChatScreen() {
   const messages = chats.filter((m) => m.listingId === id);
   const isSeller = listing?.sellerId === me.id;
   const otherName = isSeller
-    ? listing?.bids[0]?.bidderName ?? "Buyer"
-    : listing?.sellerName ?? "Seller";
+    ? (listing?.bids[0]?.bidderName ?? "Buyer")
+    : (listing?.sellerName ?? "Seller");
 
   useEffect(() => {
     if (messages.length > 0) {
-      setTimeout(
-        () => listRef.current?.scrollToEnd({ animated: true }),
-        100
-      );
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     }
   }, [messages.length]);
 
@@ -71,7 +70,11 @@ export default function ChatScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: COLORS.bg }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={0}
+    >
       {/* Header */}
       <SafeAreaView
         edges={["top"]}
@@ -114,7 +117,9 @@ export default function ChatScreen() {
               justifyContent: "center",
             }}
           >
-            <Text style={{ fontWeight: "800", color: COLORS.tealDark, fontSize: 16 }}>
+            <Text
+              style={{ fontWeight: "800", color: COLORS.tealDark, fontSize: 16 }}
+            >
               {otherName.charAt(0)}
             </Text>
           </View>
@@ -134,97 +139,95 @@ export default function ChatScreen() {
         </View>
       </SafeAreaView>
 
-      <KeyboardAwareScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ flex: 1 }}
-        bottomOffset={20}
+      {/* Safety banner */}
+      <View
+        style={{
+          backgroundColor: COLORS.tealLight,
+          marginHorizontal: 14,
+          marginTop: 10,
+          marginBottom: 4,
+          borderRadius: 12,
+          padding: 12,
+          flexDirection: "row",
+          gap: 8,
+          alignItems: "flex-start",
+        }}
       >
-        {messages.length === 0 ? (
-          <View style={{ flex: 1 }}>
-            {/* Safety note */}
-            <View
-              style={{
-                backgroundColor: COLORS.tealLight,
-                margin: 16,
-                borderRadius: 14,
-                padding: 14,
-                flexDirection: "row",
-                gap: 10,
-                alignItems: "flex-start",
-              }}
-            >
-              <ShieldCheck color={COLORS.tealDark} size={18} />
-              <Text
-                style={{ color: COLORS.tealDark, fontSize: 13, flex: 1, lineHeight: 19 }}
-              >
-                <Text style={{ fontWeight: "800" }}>Pickup coordination only.</Text>
-                {" "}Keep payment inside the app. Never share personal addresses.
-              </Text>
-            </View>
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ fontSize: 44 }}>💬</Text>
-              <Text
-                style={{
-                  color: COLORS.muted,
-                  marginTop: 10,
-                  fontWeight: "600",
-                }}
-              >
-                Start the conversation
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <FlatList
-            ref={listRef}
-            data={messages}
-            keyExtractor={(m) => m.id}
-            contentContainerStyle={{ padding: 16, gap: 8 }}
-            renderItem={({ item }) => <Bubble msg={item} />}
-            onContentSizeChange={() =>
-              listRef.current?.scrollToEnd({ animated: false })
-            }
-          />
-        )}
+        <ShieldCheck color={COLORS.tealDark} size={16} />
+        <Text style={{ color: COLORS.tealDark, fontSize: 12, flex: 1, lineHeight: 17 }}>
+          <Text style={{ fontWeight: "800" }}>Pickup coordination only.</Text>
+          {" "}Never share your home address or pay outside the app.
+        </Text>
+      </View>
 
-        {/* Quick replies */}
+      {/* Messages list */}
+      {messages.length === 0 ? (
         <View
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 8,
-            paddingHorizontal: 14,
-            paddingBottom: 8,
-          }}
+          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
         >
-          {QUICK_REPLIES.map((q) => (
-            <Pressable
-              key={q}
-              onPress={() => send(q)}
-              style={{
-                backgroundColor: COLORS.tealLight,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-                borderRadius: 999,
-              }}
-            >
-              <Text style={{ color: COLORS.tealDark, fontWeight: "600", fontSize: 13 }}>
-                {q}
-              </Text>
-            </Pressable>
-          ))}
+          <Text style={{ fontSize: 44 }}>💬</Text>
+          <Text style={{ color: COLORS.muted, marginTop: 10, fontWeight: "600" }}>
+            Start the conversation
+          </Text>
         </View>
+      ) : (
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(m) => m.id}
+          contentContainerStyle={{ padding: 14, gap: 8 }}
+          renderItem={({ item }) => <Bubble msg={item} />}
+          onContentSizeChange={() =>
+            listRef.current?.scrollToEnd({ animated: false })
+          }
+        />
+      )}
 
-        {/* Input */}
+      {/* Quick replies */}
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 8,
+          paddingHorizontal: 14,
+          paddingVertical: 8,
+        }}
+      >
+        {QUICK_REPLIES.map((q) => (
+          <Pressable
+            key={q}
+            onPress={() => send(q)}
+            style={{
+              backgroundColor: COLORS.tealLight,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              borderRadius: 999,
+            }}
+          >
+            <Text
+              style={{ color: COLORS.tealDark, fontWeight: "600", fontSize: 12 }}
+            >
+              {q}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {/* Input row */}
+      <SafeAreaView
+        edges={["bottom"]}
+        style={{
+          backgroundColor: "#fff",
+          borderTopWidth: 1,
+          borderTopColor: COLORS.line,
+        }}
+      >
         <View
           style={{
             flexDirection: "row",
             alignItems: "flex-end",
             paddingHorizontal: 14,
             paddingVertical: 10,
-            backgroundColor: "#fff",
-            borderTopWidth: 1,
-            borderTopColor: COLORS.line,
             gap: 10,
           }}
         >
@@ -264,9 +267,8 @@ export default function ChatScreen() {
             <Send color="#fff" size={18} />
           </Pressable>
         </View>
-        <SafeAreaView edges={["bottom"]} />
-      </KeyboardAwareScrollView>
-    </View>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -281,9 +283,7 @@ function Bubble({ msg }: { msg: ChatMessage }) {
       <View
         style={{
           backgroundColor: msg.fromMe ? COLORS.teal : "#fff",
-          borderRadius: msg.fromMe
-            ? 20
-            : 20,
+          borderRadius: 20,
           borderBottomRightRadius: msg.fromMe ? 4 : 20,
           borderBottomLeftRadius: msg.fromMe ? 20 : 4,
           paddingHorizontal: 14,
