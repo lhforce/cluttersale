@@ -94,7 +94,7 @@ export default function BrowseScreen() {
                   CLUTTER.SALE
                 </Text>
                 <Text style={{ color: "#fff", fontSize: 26, fontWeight: "800", marginTop: 2 }}>
-                  Snap &amp; Post
+                  Snap, Post...Gone
                 </Text>
               </View>
               <View
