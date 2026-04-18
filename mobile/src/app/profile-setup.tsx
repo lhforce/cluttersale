@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -76,6 +76,8 @@ export default function ProfileSetup() {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [suggestions, setSuggestions] = useState<{ description: string; place_id: string }[]>([]);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [generatedCode, setGeneratedCode] = useState("");
@@ -121,6 +123,28 @@ export default function ProfileSetup() {
     router.replace("/(tabs)");
   };
 
+  const fetchSuggestions = useCallback((text: string) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (text.length < 3) { setSuggestions([]); return; }
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const key = process.env.EXPO_PUBLIC_GOOGLE_PLACES_KEY;
+        const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(text)}&types=address&key=${key}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        setSuggestions(json.predictions ?? []);
+      } catch {
+        setSuggestions([]);
+      }
+    }, 350);
+  }, []);
+
+  const selectSuggestion = (description: string) => {
+    setAddress(description);
+    setSuggestions([]);
+    Haptics.selectionAsync();
+  };
+
   const handleContinue = () => {
     setError(null);
 
@@ -142,6 +166,7 @@ export default function ProfileSetup() {
         setError("Please enter a valid address.");
         return;
       }
+      setSuggestions([]);
       advance();
     } else if (currentStep === "phone") {
       const digits = phone.replace(/\D/g, "");
@@ -356,18 +381,63 @@ export default function ProfileSetup() {
           )}
 
           {currentStep === "address" && (
-            <TextInput
-              testID="address-input"
-              value={address}
-              onChangeText={setAddress}
-              placeholder="123 Main St, City, State, ZIP"
-              placeholderTextColor={COLORS.muted}
-              autoCapitalize="words"
-              autoFocus
-              returnKeyType="done"
-              onSubmitEditing={handleContinue}
-              style={inputStyle}
-            />
+            <View>
+              <TextInput
+                testID="address-input"
+                value={address}
+                onChangeText={(t) => { setAddress(t); fetchSuggestions(t); }}
+                placeholder="Start typing your address…"
+                placeholderTextColor={COLORS.muted}
+                autoCapitalize="words"
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={handleContinue}
+                style={inputStyle}
+              />
+              {suggestions.length > 0 && (
+                <View
+                  style={{
+                    marginTop: 4,
+                    backgroundColor: "#fff",
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: COLORS.line,
+                    overflow: "hidden",
+                    elevation: 4,
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 2 },
+                    shadowOpacity: 0.08,
+                    shadowRadius: 8,
+                  }}
+                >
+                  {suggestions.map((s, i) => (
+                    <Pressable
+                      key={s.place_id}
+                      testID={`suggestion-${i}`}
+                      onPress={() => selectSuggestion(s.description)}
+                      style={({ pressed }) => ({
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                        paddingHorizontal: 14,
+                        paddingVertical: 13,
+                        backgroundColor: pressed ? COLORS.bg : "#fff",
+                        borderTopWidth: i > 0 ? 1 : 0,
+                        borderTopColor: COLORS.line,
+                      })}
+                    >
+                      <MapPin color={COLORS.muted} size={14} />
+                      <Text
+                        numberOfLines={2}
+                        style={{ flex: 1, color: COLORS.ink, fontSize: 14, lineHeight: 19 }}
+                      >
+                        {s.description}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
           )}
 
           {currentStep === "phone" && (
