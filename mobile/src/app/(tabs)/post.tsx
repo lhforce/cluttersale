@@ -21,8 +21,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeTop } from "@/lib/useSafeTop";
 import { COLORS } from "@/lib/theme";
 import type { Condition, PickupType, Category } from "@/lib/types";
 import { useClutterStore } from "@/lib/state/clutter-store";
@@ -163,13 +163,14 @@ export default function PostScreen() {
     router.push(`/listing/${id}` as any);
   };
 
+  const topPadding = useSafeTop();
+
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <LinearGradient
         colors={[COLORS.orange, "#E55A00"]}
-        style={{ paddingBottom: 16 }}
+        style={{ paddingBottom: 16, paddingTop: topPadding }}
       >
-        <SafeAreaView edges={["top"]}>
           <View className="px-5 pt-2 pb-2">
             <Text
               style={{ color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700", letterSpacing: 1.5 }}
@@ -180,7 +181,6 @@ export default function PostScreen() {
               Garage pile → quick cash
             </Text>
           </View>
-        </SafeAreaView>
       </LinearGradient>
 
       <KeyboardAwareScrollView

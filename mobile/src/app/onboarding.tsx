@@ -19,6 +19,7 @@ import Animated, {
 import { Camera, Gavel, Handshake, ChevronRight } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "react-native";
+import { useSafeTop } from "@/lib/useSafeTop";
 import { COLORS } from "@/lib/theme";
 
 const LOGO = require("@/assets/clutter-sale-logo.png");
@@ -57,6 +58,7 @@ const TOTAL_PAGES = 1 + slides.length; // welcome + slides
 
 export default function Onboarding() {
   const router = useRouter();
+  const topPadding = useSafeTop();
   const scrollRef = useRef<ScrollView>(null);
   const [page, setPage] = useState(0);
 
@@ -78,9 +80,9 @@ export default function Onboarding() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }} testID="onboarding-screen">
-      <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+      <SafeAreaView style={{ flex: 1 }} edges={["bottom"]}>
         {/* Skip button — hidden on welcome */}
-        <View className="flex-row justify-end px-6 pt-2" style={{ minHeight: 36 }}>
+        <View className="flex-row justify-end px-6 pt-2" style={{ minHeight: 36, paddingTop: topPadding }}>
           {!isWelcome ? (
             <Pressable
               onPress={() => router.replace("/profile-setup")}

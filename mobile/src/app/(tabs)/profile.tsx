@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeTop } from "@/lib/useSafeTop";
 import {
   Wallet,
   Star,
@@ -131,6 +131,7 @@ function MenuItem({
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const topPadding = useSafeTop();
   const user = useClutterStore((s) => s.user);
   const listings = useClutterStore((s) => s.listings);
   const resetDemo = useClutterStore((s) => s.resetDemo);
@@ -163,9 +164,8 @@ export default function ProfileScreen() {
         {/* Header */}
         <LinearGradient
           colors={[COLORS.teal, COLORS.tealDark]}
-          style={{ paddingBottom: 60 }}
+          style={{ paddingBottom: 60, paddingTop: topPadding }}
         >
-          <SafeAreaView edges={["top"]}>
             <View className="px-5 pt-2 pb-0 flex-row justify-between items-center">
               <View>
                 <Text
@@ -192,7 +192,6 @@ export default function ProfileScreen() {
                 <Settings color="#fff" size={20} />
               </Pressable>
             </View>
-          </SafeAreaView>
         </LinearGradient>
 
         {/* Avatar + rating */}

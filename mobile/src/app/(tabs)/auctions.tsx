@@ -9,8 +9,8 @@ import {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Gavel, Clock, CheckCircle2, CreditCard } from "lucide-react-native";
+import { useSafeTop } from "@/lib/useSafeTop";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney, formatTimeLeft } from "@/lib/format";
@@ -131,6 +131,7 @@ function AuctionRow({ listing, role }: { listing: Listing; role: "seller" | "buy
 }
 
 export default function AuctionsScreen() {
+  const topPadding = useSafeTop();
   const [activeTab, setActiveTab] = useState<Tab>("Selling");
   const listings = useClutterStore((s) => s.listings);
   const me = useClutterStore((s) => s.user);
@@ -175,9 +176,8 @@ export default function AuctionsScreen() {
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <LinearGradient
         colors={[COLORS.teal, COLORS.tealDark]}
-        style={{ paddingBottom: 0 }}
+        style={{ paddingBottom: 0, paddingTop: topPadding }}
       >
-        <SafeAreaView edges={["top"]}>
           <View className="px-5 pt-2 pb-5">
             <Text
               style={{ color: "rgba(255,255,255,0.85)", fontSize: 12, fontWeight: "700", letterSpacing: 1.5 }}
@@ -252,7 +252,6 @@ export default function AuctionsScreen() {
               );
             })}
           </ScrollView>
-        </SafeAreaView>
       </LinearGradient>
 
       <FlatList

@@ -11,8 +11,8 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { Search, SlidersHorizontal, Sparkles, MapPin } from "lucide-react-native";
 import { useRouter, Redirect } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "@/lib/theme";
+import { useSafeTop } from "@/lib/useSafeTop";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { ListingCard } from "@/components/ListingCard";
 import type { Category } from "@/lib/types";
@@ -32,6 +32,7 @@ const CATEGORIES: { key: "all" | Category; label: string; emoji: string }[] = [
 
 export default function BrowseScreen() {
   const router = useRouter();
+  const topPadding = useSafeTop();
   const hasHydrated = useClutterStore((s) => s._hasHydrated);
   const onboardedAt = useClutterStore((s) => s.onboardedAt);
   const profileSetupComplete = useClutterStore((s) => s.profileSetupComplete);
@@ -82,9 +83,8 @@ export default function BrowseScreen() {
         colors={[COLORS.teal, COLORS.tealDark]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={{ paddingBottom: 16 }}
+        style={{ paddingBottom: 16, paddingTop: topPadding }}
       >
-        <SafeAreaView edges={["top"]}>
           <View className="px-5 pt-2 pb-4">
             <View className="flex-row items-center justify-between mb-3">
               <View>
@@ -144,7 +144,6 @@ export default function BrowseScreen() {
               </Pressable>
             </View>
           </View>
-        </SafeAreaView>
       </LinearGradient>
 
       <View>

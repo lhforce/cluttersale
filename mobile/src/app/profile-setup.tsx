@@ -26,6 +26,7 @@ import {
 } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
+import { useSafeTop } from "@/lib/useSafeTop";
 
 type Step = "terms" | "name" | "address" | "phone" | "verify" | "photo";
 const STEPS: Step[] = ["terms", "name", "address", "phone", "verify", "photo"];
@@ -71,6 +72,7 @@ const STEP_META: Record<Step, { icon: React.ReactNode; iconBg: string; title: st
 
 export default function ProfileSetup() {
   const router = useRouter();
+  const topPadding = useSafeTop();
   const completeOnboarding = useClutterStore((s) => s.completeOnboarding);
   const setUserName = useClutterStore((s) => s.setUserName);
   const setUserPhone = useClutterStore((s) => s.setUserPhone);
@@ -207,9 +209,9 @@ export default function ProfileSetup() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+      <SafeAreaView style={{ flex: 1 }} edges={["bottom"]}>
         {/* Progress bar */}
-        <View style={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 4 }}>
+        <View style={{ paddingHorizontal: 24, paddingTop: topPadding + 16, paddingBottom: 4 }}>
           <View
             style={{
               height: 4,
