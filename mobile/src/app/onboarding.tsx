@@ -18,7 +18,10 @@ import Animated, {
 } from "react-native-reanimated";
 import { Camera, Gavel, Handshake, ChevronRight } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "react-native";
 import { COLORS } from "@/lib/theme";
+
+const LOGO = require("@/assets/clutter-sale-logo.png");
 
 const { width: SCREEN_W } = Dimensions.get("window");
 
@@ -157,54 +160,11 @@ function WelcomePage({ width, onStart }: { width: number; onStart: () => void })
     <View
       style={{ width, flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}
     >
-      {/* Logo area */}
-      <View style={{ alignItems: "center", marginBottom: 40 }}>
-        {/* Logo placeholder — circular emblem with teal + orange */}
-        <View
-          style={{
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            backgroundColor: COLORS.teal,
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 20,
-            shadowColor: COLORS.teal,
-            shadowOffset: { width: 0, height: 12 },
-            shadowOpacity: 0.35,
-            shadowRadius: 24,
-            elevation: 12,
-          }}
-        >
-          {/* Inner orange dot */}
-          <View
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
-              backgroundColor: COLORS.orange,
-              shadowColor: COLORS.orange,
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.4,
-              shadowRadius: 8,
-              elevation: 6,
-            }}
-          />
-        </View>
-
-        <Text
-          style={{
-            fontSize: 36,
-            fontWeight: "900",
-            color: COLORS.ink,
-            letterSpacing: -1,
-          }}
-        >
-          clutter
-          <Text style={{ color: COLORS.teal }}>.</Text>
-          <Text style={{ color: COLORS.orange }}>sale</Text>
-        </Text>
-      </View>
+      {/* Logo */}
+      <Image
+        source={LOGO}
+        style={{ width: 260, height: 260, resizeMode: "contain", marginBottom: 16 }}
+      />
 
       <Text
         style={{
