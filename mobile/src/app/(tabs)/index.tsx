@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,10 +6,11 @@ import {
   TextInput,
   Pressable,
   FlatList,
+  ActivityIndicator,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Search, SlidersHorizontal, Sparkles, MapPin } from "lucide-react-native";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, Redirect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
@@ -31,41 +32,45 @@ const CATEGORIES: { key: "all" | Category; label: string; emoji: string }[] = [
 
 export default function BrowseScreen() {
   const router = useRouter();
+  const hasHydrated = useClutterStore((s) => s._hasHydrated);
   const onboardedAt = useClutterStore((s) => s.onboardedAt);
   const listings = useClutterStore((s) => s.listings);
   const searchRadius = useClutterStore((s) => s.searchRadius);
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<"all" | Category>("all");
 
-  useEffect(() => {
-    if (!onboardedAt) {
-      router.replace("/onboarding");
-    }
-  }, [onboardedAt, router]);
+  // Wait for Zustand to hydrate from AsyncStorage before deciding where to go
+  if (!hasHydrated) {
+    return (
+      <View
+        style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}
+        testID="loading-screen"
+      >
+        <ActivityIndicator size="large" color={COLORS.teal} />
+      </View>
+    );
+  }
 
-  useFocusEffect(
-    React.useCallback(() => {
-      return () => {};
-    }, [])
-  );
+  // After hydration: redirect new users to onboarding
+  if (!onboardedAt) {
+    return <Redirect href="/onboarding" />;
+  }
 
-  const filtered = useMemo(() => {
-    return listings.filter((l) => {
-      if (l.status !== "live") return false;
-      if (l.distanceMiles > searchRadius) return false;
-      if (cat !== "all" && l.category !== cat) return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        if (
-          !l.title.toLowerCase().includes(q) &&
-          !l.description.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
+  const filtered = listings.filter((l) => {
+    if (l.status !== "live") return false;
+    if (l.distanceMiles > searchRadius) return false;
+    if (cat !== "all" && l.category !== cat) return false;
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      if (
+        !l.title.toLowerCase().includes(q) &&
+        !l.description.toLowerCase().includes(q)
+      ) {
+        return false;
       }
-      return true;
-    });
-  }, [listings, query, cat, searchRadius]);
+    }
+    return true;
+  });
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>

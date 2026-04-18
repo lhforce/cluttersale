@@ -150,7 +150,7 @@ export default function ProfileScreen() {
           style: "destructive",
           onPress: () => {
             resetDemo();
-            router.replace("/onboarding");
+            router.replace("/onboarding" as any);
           },
         },
       ]

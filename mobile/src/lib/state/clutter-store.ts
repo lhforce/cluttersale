@@ -5,12 +5,14 @@ import type { Listing, Bid, UserProfile, ChatMessage } from "@/lib/types";
 import { seedListings, currentUser } from "@/lib/mockData";
 
 interface ClutterStore {
+  _hasHydrated: boolean;
   onboardedAt: number | null;
   user: UserProfile;
   listings: Listing[];
   chats: ChatMessage[];
   searchRadius: number;
 
+  setHasHydrated: (v: boolean) => void;
   completeOnboarding: () => void;
   setUserName: (name: string) => void;
   setUserPhone: (phone: string) => void;
@@ -31,12 +33,14 @@ interface ClutterStore {
 export const useClutterStore = create<ClutterStore>()(
   persist(
     (set, get) => ({
+      _hasHydrated: false,
       onboardedAt: null,
       user: currentUser,
       listings: seedListings,
       chats: [],
       searchRadius: 15,
 
+      setHasHydrated: (v) => set({ _hasHydrated: v }),
       completeOnboarding: () => set({ onboardedAt: Date.now() }),
       setUserName: (name) => set({ user: { ...get().user, name } }),
       setUserPhone: (phone) => set({ user: { ...get().user, phone } }),
@@ -75,8 +79,7 @@ export const useClutterStore = create<ClutterStore>()(
         const listings = get().listings.map((l) => {
           if (l.id !== listingId) return l;
           const buyerConfirmed = true;
-          const status =
-            l.sellerConfirmed ? ("completed" as const) : l.status;
+          const status = l.sellerConfirmed ? ("completed" as const) : l.status;
           return { ...l, buyerConfirmed, status };
         });
         set({ listings });
@@ -86,8 +89,7 @@ export const useClutterStore = create<ClutterStore>()(
         const listings = get().listings.map((l) => {
           if (l.id !== listingId) return l;
           const sellerConfirmed = true;
-          const status =
-            l.buyerConfirmed ? ("completed" as const) : l.status;
+          const status = l.buyerConfirmed ? ("completed" as const) : l.status;
           return { ...l, sellerConfirmed, status };
         });
         set({ listings });
@@ -140,6 +142,17 @@ export const useClutterStore = create<ClutterStore>()(
     {
       name: "clutter-sale-v1",
       storage: createJSONStorage(() => AsyncStorage),
+      // Exclude _hasHydrated from persistence — it's always false on startup
+      partialize: (state) => ({
+        onboardedAt: state.onboardedAt,
+        user: state.user,
+        listings: state.listings,
+        chats: state.chats,
+        searchRadius: state.searchRadius,
+      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
     }
   )
 );
