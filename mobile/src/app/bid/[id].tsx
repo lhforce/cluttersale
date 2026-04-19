@@ -6,21 +6,46 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { Gavel, ShieldCheck, Plus, Minus } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
-import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney } from "@/lib/format";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/api";
+import { transformListing } from "@/lib/utils/transform";
+import type { BackendListing } from "@/lib/utils/transform";
 
 const BUMPS = [2, 5, 10, 20];
 
 export default function BidSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const listings = useClutterStore((s) => s.listings);
-  const placeBid = useClutterStore((s) => s.placeBid);
+  const queryClient = useQueryClient();
 
-  const listing = listings.find((l) => l.id === id);
+  const { data: listingData } = useQuery({
+    queryKey: ["listing", id],
+    queryFn: () => api.get<{ listing: BackendListing }>(`/api/listings/${id}`),
+    staleTime: 10000,
+  });
+
+  const listing = listingData ? transformListing(listingData.listing) : null;
   const minNext = listing ? listing.currentBid + 1 : 1;
   const [amount, setAmount] = useState(minNext);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { mutate: placeBid, isPending } = useMutation({
+    mutationFn: (bidAmount: number) =>
+      api.post(`/api/listings/${id}/bids`, { amount: bidAmount }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["listing", id] });
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-bids"] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setSubmitted(true);
+      setTimeout(() => router.back(), 1400);
+    },
+    onError: (e: any) => {
+      setErrorMsg(e?.message ?? "Failed to place bid. Please try again.");
+    },
+  });
 
   if (!listing) return null;
 
@@ -32,11 +57,9 @@ export default function BidSheet() {
   };
 
   const submitBid = () => {
-    if (!valid) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    placeBid(listing.id, amount);
-    setSubmitted(true);
-    setTimeout(() => router.back(), 1400);
+    if (!valid || isPending) return;
+    setErrorMsg(null);
+    placeBid(amount);
   };
 
   if (submitted) {
@@ -142,6 +165,12 @@ export default function BidSheet() {
           ))}
         </View>
 
+        {errorMsg ? (
+          <Text style={{ color: "#ef4444", fontSize: 13, fontWeight: "600", marginBottom: 12, textAlign: "center" }}>
+            {errorMsg}
+          </Text>
+        ) : null}
+
         <View
           style={{
             backgroundColor: COLORS.tealLight,
@@ -164,8 +193,8 @@ export default function BidSheet() {
           <Pressable
             testID="confirm-bid-button"
             onPress={submitBid}
-            disabled={!valid}
-            style={{ opacity: valid ? 1 : 0.5 }}
+            disabled={!valid || isPending}
+            style={{ opacity: valid && !isPending ? 1 : 0.5 }}
           >
             <LinearGradient
               colors={[COLORS.teal, COLORS.tealDark]}
@@ -182,7 +211,7 @@ export default function BidSheet() {
             >
               <Gavel color="#fff" size={20} />
               <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
-                {valid ? `Bid ${formatMoney(amount)}` : "Enter a valid amount"}
+                {isPending ? "Placing bid…" : valid ? `Bid ${formatMoney(amount)}` : "Enter a valid amount"}
               </Text>
             </LinearGradient>
           </Pressable>

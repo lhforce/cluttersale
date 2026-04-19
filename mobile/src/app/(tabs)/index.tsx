@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -7,15 +7,21 @@ import {
   Pressable,
   FlatList,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Search, SlidersHorizontal, Sparkles, MapPin } from "lucide-react-native";
 import { useRouter, Redirect } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { COLORS } from "@/lib/theme";
 import { useSafeTop } from "@/lib/useSafeTop";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { ListingCard } from "@/components/ListingCard";
 import type { Category } from "@/lib/types";
+import { api } from "@/lib/api/api";
+import { authClient } from "@/lib/auth/auth-client";
+import { transformListing } from "@/lib/utils/transform";
+import type { BackendListing } from "@/lib/utils/transform";
 
 const CATEGORIES: { key: "all" | Category; label: string; emoji: string }[] = [
   { key: "all", label: "All", emoji: "✨" },
@@ -36,13 +42,26 @@ export default function BrowseScreen() {
   const hasHydrated = useClutterStore((s) => s._hasHydrated);
   const onboardedAt = useClutterStore((s) => s.onboardedAt);
   const profileSetupComplete = useClutterStore((s) => s.profileSetupComplete);
-  const listings = useClutterStore((s) => s.listings);
   const searchRadius = useClutterStore((s) => s.searchRadius);
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<"all" | Category>("all");
 
+  const { data: session, isPending: sessionLoading } = authClient.useSession();
+
+  const { data: listingsData, isLoading: listingsLoading, refetch } = useQuery({
+    queryKey: ["listings", { search: query, category: cat }],
+    queryFn: () =>
+      api.get<{ listings: BackendListing[]; total: number }>(
+        `/api/listings?search=${encodeURIComponent(query)}&category=${cat === "all" ? "" : cat}&limit=50`
+      ),
+    staleTime: 30000,
+    enabled: !!session,
+  });
+
+  const listings = (listingsData?.listings ?? []).map(transformListing);
+
   // Wait for Zustand to hydrate from AsyncStorage before deciding where to go
-  if (!hasHydrated) {
+  if (!hasHydrated || sessionLoading) {
     return (
       <View
         style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}
@@ -60,10 +79,12 @@ export default function BrowseScreen() {
   if (!profileSetupComplete) {
     return <Redirect href="/profile-setup" />;
   }
+  if (!session) {
+    return <Redirect href="/sign-in" />;
+  }
 
   const filtered = listings.filter((l) => {
     if (l.status !== "live") return false;
-    if (l.distanceMiles > searchRadius) return false;
     if (cat !== "all" && l.category !== cat) return false;
     if (query.trim()) {
       const q = query.toLowerCase();
@@ -194,6 +215,13 @@ export default function BrowseScreen() {
         keyExtractor={(l) => l.id}
         renderItem={({ item }) => <ListingCard listing={item} />}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 40 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={listingsLoading}
+            onRefresh={refetch}
+            tintColor={COLORS.teal}
+          />
+        }
         ListHeaderComponent={
           <View className="flex-row items-center justify-between px-1 pb-3">
             <Text style={{ fontSize: 18, fontWeight: "800", color: COLORS.ink }}>
@@ -208,15 +236,21 @@ export default function BrowseScreen() {
           </View>
         }
         ListEmptyComponent={
-          <View className="items-center justify-center py-16 px-6">
-            <Text style={{ fontSize: 40, marginBottom: 10 }}>🧺</Text>
-            <Text style={{ fontSize: 17, fontWeight: "700", color: COLORS.ink }}>
-              No clutter in this range
-            </Text>
-            <Text style={{ color: COLORS.muted, textAlign: "center", marginTop: 6 }}>
-              Try a different category or widen your radius in settings.
-            </Text>
-          </View>
+          listingsLoading ? (
+            <View className="items-center justify-center py-16 px-6">
+              <ActivityIndicator size="large" color={COLORS.teal} />
+            </View>
+          ) : (
+            <View className="items-center justify-center py-16 px-6">
+              <Text style={{ fontSize: 40, marginBottom: 10 }}>🧺</Text>
+              <Text style={{ fontSize: 17, fontWeight: "700", color: COLORS.ink }}>
+                No clutter in this range
+              </Text>
+              <Text style={{ color: COLORS.muted, textAlign: "center", marginTop: 6 }}>
+                Try a different category or widen your radius in settings.
+              </Text>
+            </View>
+          )
         }
       />
     </View>

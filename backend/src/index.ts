@@ -6,6 +6,8 @@ import { auth } from "./auth";
 import { adminRouter } from "./routes/admin";
 import { adminSetupRouter } from "./routes/admin-setup";
 import { sampleRouter } from "./routes/sample";
+import { listingsRouter } from "./routes/listings";
+import { usersRouter } from "./routes/users";
 
 const app = new Hono<{
   Variables: {
@@ -63,6 +65,10 @@ app.route("/api/admin", adminRouter);
 
 // Admin setup (no auth required - only for initial setup)
 app.route("/api/admin-setup", adminSetupRouter);
+
+// Listings and users routes
+app.route("/api/listings", listingsRouter);
+app.route("/api/users", usersRouter);
 
 // Health check
 app.get("/health", (c) => c.json({ status: "ok" }));

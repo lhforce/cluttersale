@@ -5,6 +5,7 @@ import {
   TextInput,
   Pressable,
   ScrollView,
+  ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -26,6 +27,9 @@ import { useSafeTop } from "@/lib/useSafeTop";
 import { COLORS } from "@/lib/theme";
 import type { Condition, PickupType, Category } from "@/lib/types";
 import { useClutterStore } from "@/lib/state/clutter-store";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/api";
+import { authClient } from "@/lib/auth/auth-client";
 
 const CONDITIONS: { key: Condition; label: string }[] = [
   { key: "new", label: "Like new" },
@@ -78,8 +82,9 @@ const CATS: { key: Category; label: string; emoji: string }[] = [
 
 export default function PostScreen() {
   const router = useRouter();
-  const addListing = useClutterStore((s) => s.addListing);
   const me = useClutterStore((s) => s.user);
+  const queryClient = useQueryClient();
+  const { data: session } = authClient.useSession();
 
   const [photos, setPhotos] = useState<string[]>([]);
   const [title, setTitle] = useState("");
@@ -92,6 +97,23 @@ export default function PostScreen() {
   const [permError, setPermError] = useState<string | null>(null);
 
   const canPublish = photos.length >= 1 && title.trim().length > 2;
+
+  const { mutate: createListing, isPending: isPublishing } = useMutation({
+    mutationFn: (payload: any) =>
+      api.post<{ listing: { id: string } }>("/api/listings", payload),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["listings"] });
+      queryClient.invalidateQueries({ queryKey: ["my-listings"] });
+      setPhotos([]);
+      setTitle("");
+      setDescription("");
+      setMinBid("5");
+      router.push(`/listing/${result.listing.id}` as any);
+    },
+    onError: (e: any) => {
+      setPermError(e?.message ?? "Failed to publish. Please try again.");
+    },
+  });
 
   const pickImages = async () => {
     Haptics.selectionAsync();
@@ -131,36 +153,24 @@ export default function PostScreen() {
 
   const publish = () => {
     if (!canPublish) return;
+    if (!session) {
+      setPermError("You need to be signed in to post a listing.");
+      return;
+    }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const now = Date.now();
-    const id = `l-${now}`;
-    addListing({
-      id,
+    createListing({
       title: title.trim(),
       description: description.trim(),
       photos,
       condition,
       category,
       pickupType: pickup,
-      pickupAddress: `Austintown, OH (${me.zipcode})`,
-      distanceMiles: 0,
-      lat: 41.1,
-      lng: -80.76,
-      sellerId: me.id,
-      sellerName: me.name,
-      sellerRating: me.rating,
+      pickupAddress: `${me.address ?? ""} (${me.zipcode ?? ""})`.trim(),
+      lat: 0,
+      lng: 0,
       minBid: parseFloat(minBid) || 1,
-      currentBid: parseFloat(minBid) || 1,
-      bids: [],
-      createdAt: now,
-      endsAt: now + duration * 60 * 60 * 1000,
-      status: "live",
+      duration,
     });
-    setPhotos([]);
-    setTitle("");
-    setDescription("");
-    setMinBid("5");
-    router.push(`/listing/${id}` as any);
   };
 
   const topPadding = useSafeTop();
@@ -545,9 +555,9 @@ export default function PostScreen() {
       >
         <Pressable
           testID="publish-button"
-          disabled={!canPublish}
+          disabled={!canPublish || isPublishing}
           onPress={publish}
-          style={{ opacity: canPublish ? 1 : 0.5 }}
+          style={{ opacity: canPublish && !isPublishing ? 1 : 0.5 }}
         >
           <LinearGradient
             colors={[COLORS.orange, "#E55A00"]}
@@ -562,10 +572,16 @@ export default function PostScreen() {
               gap: 6,
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
-              Publish auction
-            </Text>
-            <ChevronRight color="#fff" size={22} />
+            {isPublishing ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
+                  Publish auction
+                </Text>
+                <ChevronRight color="#fff" size={22} />
+              </>
+            )}
           </LinearGradient>
         </Pressable>
       </View>

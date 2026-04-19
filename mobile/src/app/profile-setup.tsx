@@ -8,6 +8,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -27,9 +28,11 @@ import {
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { useSafeTop } from "@/lib/useSafeTop";
+import { authClient } from "@/lib/auth/auth-client";
+import { api } from "@/lib/api/api";
 
-type Step = "terms" | "name" | "address" | "phone" | "verify" | "photo";
-const STEPS: Step[] = ["terms", "name", "address", "phone", "verify", "photo"];
+type Step = "terms" | "name" | "address" | "phone" | "account" | "photo";
+const STEPS: Step[] = ["terms", "name", "address", "phone", "account", "photo"];
 
 const STEP_META: Record<Step, { icon: React.ReactNode; iconBg: string; title: string; subtitle: string }> = {
   terms: {
@@ -56,11 +59,11 @@ const STEP_META: Record<Step, { icon: React.ReactNode; iconBg: string; title: st
     title: "Your phone number",
     subtitle: "Quick verification keeps the marketplace safe and scam-free.",
   },
-  verify: {
+  account: {
     icon: <ShieldCheck color="#fff" size={36} />,
     iconBg: COLORS.teal,
-    title: "Enter the code",
-    subtitle: "We sent a 6-digit code to your number.",
+    title: "Create your account",
+    subtitle: "Your email and password to sign in across devices.",
   },
   photo: {
     icon: <Camera color="#fff" size={36} />,
@@ -87,10 +90,11 @@ export default function ProfileSetup() {
   const [suggestions, setSuggestions] = useState<{ description: string; place_id: string }[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
-  const [generatedCode, setGeneratedCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentStep = STEPS[step];
   const meta = STEP_META[currentStep];
@@ -120,15 +124,50 @@ export default function ProfileSetup() {
     setStep((s) => s + 1);
   };
 
-  const finish = () => {
-    setUserName(name.trim());
-    setUserPhone(phone);
-    storeSetAddress(address.trim());
-    if (avatar) storeSetAvatar(avatar);
-    setProfileSetupComplete(true);
-    completeOnboarding();
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace("/(tabs)");
+  const finish = async () => {
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      // Try to sign up
+      let signUpResult = await authClient.signUp.email({
+        email: email.trim(),
+        password,
+        name: name.trim(),
+      });
+
+      // If account already exists, try signing in instead
+      if (signUpResult.error) {
+        const signInResult = await authClient.signIn.email({
+          email: email.trim(),
+          password,
+        });
+        if (signInResult.error) {
+          setError(signInResult.error.message ?? "Account already exists. Check your password.");
+          setStep(STEPS.indexOf("account"));
+          return;
+        }
+      }
+
+      // Save extra profile data to backend
+      await api.put("/api/users/me", {
+        phone,
+        zipcode: address.split(",").pop()?.trim() ?? "",
+      }).catch(() => {});
+
+      // Save to Zustand
+      setUserName(name.trim());
+      setUserPhone(phone);
+      storeSetAddress(address.trim());
+      if (avatar) storeSetAvatar(avatar);
+      setProfileSetupComplete(true);
+      completeOnboarding();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
+    } catch (e: any) {
+      setError(e?.message ?? "Something went wrong. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const fetchSuggestions = useCallback((text: string) => {
@@ -182,12 +221,14 @@ export default function ProfileSetup() {
         setError("Please enter a valid 10-digit phone number.");
         return;
       }
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      setGeneratedCode(code);
       advance();
-    } else if (currentStep === "verify") {
-      if (otp.trim() !== generatedCode) {
-        setError("Incorrect code. Please try again.");
+    } else if (currentStep === "account") {
+      if (!email.trim() || !email.includes("@")) {
+        setError("Please enter a valid email address.");
+        return;
+      }
+      if (password.length < 8) {
+        setError("Password must be at least 8 characters.");
         return;
       }
       advance();
@@ -486,35 +527,28 @@ export default function ProfileSetup() {
             />
           )}
 
-          {currentStep === "verify" && (
+          {currentStep === "account" && (
             <View style={{ gap: 12 }}>
               <TextInput
-                testID="otp-input"
-                value={otp}
-                onChangeText={(t) => setOtp(t.replace(/\D/g, "").slice(0, 6))}
-                placeholder="123456"
+                testID="email-input"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="your@email.com"
                 placeholderTextColor={COLORS.muted}
-                keyboardType="number-pad"
+                keyboardType="email-address"
+                autoCapitalize="none"
                 autoFocus
-                maxLength={6}
-                style={[inputStyle, { fontSize: 28, letterSpacing: 8, textAlign: "center" }]}
+                style={inputStyle}
               />
-              <View
-                style={{
-                  backgroundColor: `${COLORS.teal}12`,
-                  borderRadius: 10,
-                  padding: 12,
-                  flexDirection: "row",
-                  gap: 8,
-                  alignItems: "flex-start",
-                }}
-              >
-                <ShieldCheck color={COLORS.teal} size={15} style={{ marginTop: 1 }} />
-                <Text style={{ color: COLORS.teal, fontSize: 13, flex: 1, lineHeight: 19 }}>
-                  Demo mode — your code is{" "}
-                  <Text style={{ fontWeight: "800" }}>{generatedCode}</Text>
-                </Text>
-              </View>
+              <TextInput
+                testID="password-input"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Password (min 8 characters)"
+                placeholderTextColor={COLORS.muted}
+                secureTextEntry
+                style={inputStyle}
+              />
             </View>
           )}
 
@@ -588,7 +622,11 @@ export default function ProfileSetup() {
 
         {/* Bottom button */}
         <View style={{ paddingHorizontal: 24, paddingBottom: 16, gap: 10 }}>
-          <Pressable onPress={handleContinue} testID="setup-continue-button">
+          <Pressable
+            onPress={handleContinue}
+            testID="setup-continue-button"
+            disabled={isSubmitting}
+          >
             <LinearGradient
               colors={buttonColor}
               start={{ x: 0, y: 0 }}
@@ -602,20 +640,27 @@ export default function ProfileSetup() {
                 gap: 8,
                 shadowColor: buttonColor[0],
                 shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.28,
+                shadowOpacity: isSubmitting ? 0.1 : 0.28,
                 shadowRadius: 12,
                 elevation: 6,
+                opacity: isSubmitting ? 0.7 : 1,
               }}
             >
-              <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
-                {buttonLabel}
-              </Text>
-              <ChevronRight color="#fff" size={22} />
+              {isSubmitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
+                    {buttonLabel}
+                  </Text>
+                  <ChevronRight color="#fff" size={22} />
+                </>
+              )}
             </LinearGradient>
           </Pressable>
 
           {currentStep === "photo" && (
-            <Pressable onPress={finish} testID="skip-photo-button" style={{ alignItems: "center", paddingVertical: 8 }}>
+            <Pressable onPress={() => finish()} testID="skip-photo-button" style={{ alignItems: "center", paddingVertical: 8 }} disabled={isSubmitting}>
               <Text style={{ color: COLORS.muted, fontSize: 15, fontWeight: "600" }}>
                 Skip for now
               </Text>

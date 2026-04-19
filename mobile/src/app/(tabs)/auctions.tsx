@@ -5,24 +5,28 @@ import {
   Pressable,
   FlatList,
   ScrollView,
+  ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { Gavel, Clock, CheckCircle2, CreditCard } from "lucide-react-native";
+import { Gavel } from "lucide-react-native";
 import { useSafeTop } from "@/lib/useSafeTop";
 import { COLORS } from "@/lib/theme";
-import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney, formatTimeLeft } from "@/lib/format";
 import type { Listing } from "@/lib/types";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api/api";
+import { authClient } from "@/lib/auth/auth-client";
+import { transformListing } from "@/lib/utils/transform";
+import type { BackendListing } from "@/lib/utils/transform";
 
 const TABS = ["Selling", "Bidding", "Won", "Done"] as const;
 type Tab = (typeof TABS)[number];
 
-function AuctionRow({ listing, role }: { listing: Listing; role: "seller" | "buyer" }) {
+function AuctionRow({ listing, role, currentUserId }: { listing: Listing; role: "seller" | "buyer"; currentUserId: string }) {
   const router = useRouter();
-  const me = useClutterStore((s) => s.user);
-  const isLeading = listing.bids[0]?.bidderId === me.id;
+  const isLeading = listing.bids[0]?.bidderId === currentUserId;
   const endingSoon = listing.endsAt - Date.now() < 2 * 60 * 60 * 1000;
 
   const statusColor =
@@ -133,27 +137,39 @@ function AuctionRow({ listing, role }: { listing: Listing; role: "seller" | "buy
 export default function AuctionsScreen() {
   const topPadding = useSafeTop();
   const [activeTab, setActiveTab] = useState<Tab>("Selling");
-  const listings = useClutterStore((s) => s.listings);
-  const me = useClutterStore((s) => s.user);
+  const { data: session } = authClient.useSession();
+  const currentUserId = session?.user?.id ?? "";
 
-  const selling = listings.filter(
-    (l) => l.sellerId === me.id && l.status === "live"
+  const { data: myListingsData, isLoading: sellLoading } = useQuery({
+    queryKey: ["my-listings"],
+    queryFn: () => api.get<{ listings: BackendListing[] }>("/api/users/me/listings"),
+    enabled: !!session,
+    staleTime: 15000,
+  });
+
+  const { data: myBidsData, isLoading: bidLoading } = useQuery({
+    queryKey: ["my-bids"],
+    queryFn: () => api.get<{ listings: BackendListing[] }>("/api/users/me/bids"),
+    enabled: !!session,
+    staleTime: 15000,
+  });
+
+  const myListings = (myListingsData?.listings ?? []).map(transformListing);
+  const biddingListings = (myBidsData?.listings ?? []).map(transformListing);
+
+  const selling = myListings.filter(
+    (l) => l.status === "live" || l.status === "ended" || l.status === "paid"
   );
-  const bidding = listings.filter(
-    (l) =>
-      l.sellerId !== me.id &&
-      l.status === "live" &&
-      l.bids.some((b) => b.bidderId === me.id)
-  );
-  const won = listings.filter(
+  const bidding = biddingListings.filter((l) => l.status === "live");
+  const won = biddingListings.filter(
     (l) =>
       (l.status === "ended" || l.status === "paid") &&
-      l.bids[0]?.bidderId === me.id
+      l.bids[0]?.bidderId === currentUserId
   );
-  const done = listings.filter(
+  const done = [...myListings, ...biddingListings].filter(
     (l) =>
       l.status === "completed" &&
-      (l.sellerId === me.id || l.bids[0]?.bidderId === me.id)
+      (l.sellerId === currentUserId || l.bids[0]?.bidderId === currentUserId)
   );
 
   const data =
@@ -171,6 +187,8 @@ export default function AuctionsScreen() {
     Won: won.length,
     Done: done.length,
   };
+
+  const isLoading = sellLoading || bidLoading;
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
@@ -239,7 +257,7 @@ export default function AuctionsScreen() {
                     >
                       <Text
                         style={{
-                          color: active ? "#fff" : "#fff",
+                          color: "#fff",
                           fontSize: 11,
                           fontWeight: "800",
                         }}
@@ -254,62 +272,69 @@ export default function AuctionsScreen() {
           </ScrollView>
       </LinearGradient>
 
-      <FlatList
-        testID="auctions-list"
-        data={data}
-        keyExtractor={(l) => l.id}
-        renderItem={({ item }) => (
-          <AuctionRow
-            listing={item}
-            role={item.sellerId === me.id ? "seller" : "buyer"}
-          />
-        )}
-        contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
-        ListEmptyComponent={
-          <View className="items-center justify-center py-20 px-6">
-            <Text style={{ fontSize: 44 }}>
-              {activeTab === "Selling"
-                ? "📦"
-                : activeTab === "Bidding"
-                ? "🏷️"
-                : activeTab === "Won"
-                ? "🎉"
-                : "✅"}
-            </Text>
-            <Text
-              style={{
-                fontSize: 17,
-                fontWeight: "700",
-                color: COLORS.ink,
-                marginTop: 10,
-              }}
-            >
-              {activeTab === "Selling"
-                ? "Nothing listed yet"
-                : activeTab === "Bidding"
-                ? "No active bids"
-                : activeTab === "Won"
-                ? "No wins yet"
-                : "No completed deals"}
-            </Text>
-            <Text
-              style={{
-                color: COLORS.muted,
-                textAlign: "center",
-                marginTop: 6,
-              }}
-            >
-              {activeTab === "Selling"
-                ? "Tap the + button to post your first item."
-                : activeTab === "Bidding"
-                ? "Browse and bid on something nearby!"
-                : activeTab === "Won"
-                ? "Win an auction and it appears here."
-                : "Completed deals show up here."}
-            </Text>
-          </View>
-        }
-      />
+      {isLoading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator size="large" color={COLORS.teal} />
+        </View>
+      ) : (
+        <FlatList
+          testID="auctions-list"
+          data={data}
+          keyExtractor={(l) => l.id}
+          renderItem={({ item }) => (
+            <AuctionRow
+              listing={item}
+              role={item.sellerId === currentUserId ? "seller" : "buyer"}
+              currentUserId={currentUserId}
+            />
+          )}
+          contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+          ListEmptyComponent={
+            <View className="items-center justify-center py-20 px-6">
+              <Text style={{ fontSize: 44 }}>
+                {activeTab === "Selling"
+                  ? "📦"
+                  : activeTab === "Bidding"
+                  ? "🏷️"
+                  : activeTab === "Won"
+                  ? "🎉"
+                  : "✅"}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 17,
+                  fontWeight: "700",
+                  color: COLORS.ink,
+                  marginTop: 10,
+                }}
+              >
+                {activeTab === "Selling"
+                  ? "Nothing listed yet"
+                  : activeTab === "Bidding"
+                  ? "No active bids"
+                  : activeTab === "Won"
+                  ? "No wins yet"
+                  : "No completed deals"}
+              </Text>
+              <Text
+                style={{
+                  color: COLORS.muted,
+                  textAlign: "center",
+                  marginTop: 6,
+                }}
+              >
+                {activeTab === "Selling"
+                  ? "Tap the + button to post your first item."
+                  : activeTab === "Bidding"
+                  ? "Browse and bid on something nearby!"
+                  : activeTab === "Won"
+                  ? "Win an auction and it appears here."
+                  : "Completed deals show up here."}
+              </Text>
+            </View>
+          }
+        />
+      )}
     </View>
   );
 }

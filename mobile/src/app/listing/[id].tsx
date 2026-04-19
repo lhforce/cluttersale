@@ -6,6 +6,7 @@ import {
   Pressable,
   Dimensions,
   FlatList,
+  ActivityIndicator,
 } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -25,8 +26,12 @@ import {
   CreditCard,
 } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
-import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney, formatTimeLeft, timeAgo } from "@/lib/format";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api/api";
+import { authClient } from "@/lib/auth/auth-client";
+import { transformListing } from "@/lib/utils/transform";
+import type { BackendListing } from "@/lib/utils/transform";
 
 const { width: W } = Dimensions.get("window");
 
@@ -47,24 +52,62 @@ export default function ListingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const listings = useClutterStore((s) => s.listings);
-  const me = useClutterStore((s) => s.user);
+  const queryClient = useQueryClient();
   const [photoIndex, setPhotoIndex] = useState(0);
 
-  const listing = listings.find((l) => l.id === id);
-  if (!listing) {
+  const { data: session } = authClient.useSession();
+
+  const { data: listingData, isLoading } = useQuery({
+    queryKey: ["listing", id],
+    queryFn: () => api.get<{ listing: BackendListing }>(`/api/listings/${id}`),
+    staleTime: 10000,
+    refetchInterval: 15000,
+  });
+
+  const listing = listingData ? transformListing(listingData.listing) : null;
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["listing", id] });
+    queryClient.invalidateQueries({ queryKey: ["my-listings"] });
+    queryClient.invalidateQueries({ queryKey: ["my-bids"] });
+    queryClient.invalidateQueries({ queryKey: ["listings"] });
+  };
+
+  const { mutate: payListing } = useMutation({
+    mutationFn: () => api.post(`/api/listings/${id}/pay`, {}),
+    onSuccess: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      invalidateAll();
+    },
+  });
+
+  const { mutate: confirmListing } = useMutation({
+    mutationFn: () => api.post(`/api/listings/${id}/confirm`, {}),
+    onSuccess: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      invalidateAll();
+    },
+  });
+
+  if (isLoading || !listing) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: COLORS.muted }}>Listing not found.</Text>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}>
+        {isLoading ? (
+          <ActivityIndicator size="large" color={COLORS.teal} />
+        ) : (
+          <Text style={{ color: COLORS.muted }}>Listing not found.</Text>
+        )}
       </View>
     );
   }
 
-  const isMine = listing.sellerId === me.id;
-  const myTopBid = listing.bids.find((b) => b.bidderId === me.id);
-  const isWinner = listing.status !== "live" && listing.bids[0]?.bidderId === me.id;
+  const isMe = session?.user?.id === listing.sellerId;
+  const isWinner =
+    session?.user?.id === listing.winnerId ||
+    (listing.bids[0]?.bidderId === session?.user?.id && listing.status === "ended");
+  const myTopBid = listing.bids.find((b) => b.bidderId === session?.user?.id);
   const endingSoon = listing.endsAt - Date.now() < 2 * 60 * 60 * 1000;
-  const pickupInfo = PICKUP_LABEL[listing.pickupType];
+  const pickupInfo = PICKUP_LABEL[listing.pickupType] ?? PICKUP_LABEL["porch"];
 
   const onBid = () => {
     Haptics.selectionAsync();
@@ -73,11 +116,11 @@ export default function ListingDetail() {
 
   const onPay = () => {
     Haptics.selectionAsync();
-    router.push(`/pay/${listing.id}` as any);
+    payListing();
   };
 
   const onPickup = () => {
-    router.push(`/pickup/${listing.id}` as any);
+    confirmListing();
   };
 
   const onChat = () => {
@@ -334,7 +377,7 @@ export default function ListingDetail() {
                 </Text>
               </View>
             </View>
-            {!isMine ? (
+            {!isMe ? (
               <Pressable
                 onPress={onChat}
                 testID="chat-button"
@@ -424,7 +467,7 @@ export default function ListingDetail() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: "700", color: COLORS.ink, fontSize: 14 }}>
-                      {bid.bidderId === me.id ? "You" : bid.bidderName}
+                      {bid.bidderId === session?.user?.id ? "You" : bid.bidderName}
                       {i === 0 ? (
                         <Text style={{ color: COLORS.teal }}> · leading</Text>
                       ) : null}
@@ -552,7 +595,7 @@ export default function ListingDetail() {
             <View
               style={{
                 backgroundColor:
-                  listing.bids[0]?.bidderId === me.id
+                  listing.bids[0]?.bidderId === session?.user?.id
                     ? COLORS.tealLight
                     : "#FFF3E0",
                 borderRadius: 14,
@@ -565,7 +608,7 @@ export default function ListingDetail() {
             >
               <Gavel
                 color={
-                  listing.bids[0]?.bidderId === me.id
+                  listing.bids[0]?.bidderId === session?.user?.id
                     ? COLORS.tealDark
                     : COLORS.orange
                 }
@@ -575,13 +618,13 @@ export default function ListingDetail() {
                 style={{
                   fontWeight: "700",
                   color:
-                    listing.bids[0]?.bidderId === me.id
+                    listing.bids[0]?.bidderId === session?.user?.id
                       ? COLORS.tealDark
                       : COLORS.orange,
                   flex: 1,
                 }}
               >
-                {listing.bids[0]?.bidderId === me.id
+                {listing.bids[0]?.bidderId === session?.user?.id
                   ? `You're leading at ${formatMoney(myTopBid.amount)} 🎉`
                   : `You've been outbid! Raise your bid.`}
               </Text>
@@ -594,7 +637,7 @@ export default function ListingDetail() {
       </ScrollView>
 
       {/* CTA Footer */}
-      {!isMine && listing.status === "live" ? (
+      {!isMe && listing.status === "live" ? (
         <View
           style={{
             position: "absolute",
@@ -725,7 +768,7 @@ export default function ListingDetail() {
         </View>
       ) : null}
 
-      {isMine && listing.status === "live" ? (
+      {isMe && listing.status === "live" ? (
         <View
           style={{
             position: "absolute",

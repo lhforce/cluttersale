@@ -86,6 +86,9 @@ model Listing {
   endsAt        DateTime
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  winnerId         String?
+  buyerConfirmed   Boolean  @default(false)
+  sellerConfirmed  Boolean  @default(false)
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]

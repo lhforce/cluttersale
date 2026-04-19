@@ -1,0 +1,268 @@
+import { Hono } from "hono";
+import type { Context, Next } from "hono";
+import { prisma } from "../prisma";
+import { auth } from "../auth";
+import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
+
+type Variables = {
+  user: typeof auth.$Infer.Session.user | null;
+  session: typeof auth.$Infer.Session.session | null;
+};
+
+const listingsRouter = new Hono<{ Variables: Variables }>();
+
+const requireAuth = async (c: Context<{ Variables: Variables }>, next: Next) => {
+  const user = c.get("user");
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+  await next();
+};
+
+const listingDetailInclude = {
+  seller: { select: { id: true, name: true, rating: true, completedDeals: true } },
+  bids: {
+    orderBy: { amount: "desc" as const },
+    take: 20,
+    include: { bidder: { select: { id: true, name: true, rating: true } } },
+  },
+} as const;
+
+// GET /api/listings — browse live listings (public)
+listingsRouter.get("/", async (c) => {
+  const search = c.req.query("search") ?? "";
+  const category = c.req.query("category") ?? "";
+  const page = Math.max(1, parseInt(c.req.query("page") ?? "1"));
+  const limit = Math.min(50, parseInt(c.req.query("limit") ?? "20"));
+
+  const where: Record<string, unknown> = { status: "live" };
+
+  if (search.trim()) {
+    where.OR = [
+      { title: { contains: search } },
+      { description: { contains: search } },
+    ];
+  }
+  if (category && category !== "all") {
+    where.category = category;
+  }
+
+  const [listings, total] = await Promise.all([
+    prisma.listing.findMany({
+      where,
+      skip: (page - 1) * limit,
+      take: limit,
+      orderBy: { createdAt: "desc" },
+      include: {
+        seller: { select: { id: true, name: true, rating: true, completedDeals: true } },
+        _count: { select: { bids: true } },
+      },
+    }),
+    prisma.listing.count({ where }),
+  ]);
+
+  return c.json({ data: { listings, total, page, limit } });
+});
+
+// POST /api/listings — create listing (auth required)
+listingsRouter.post(
+  "/",
+  requireAuth,
+  zValidator(
+    "json",
+    z.object({
+      title: z.string().min(1).max(100),
+      description: z.string().max(1000).default(""),
+      photos: z.array(z.string()).default([]),
+      condition: z.enum(["new", "good", "used", "fair"]),
+      category: z.enum(["furniture", "electronics", "clothes", "tools", "kitchen", "sports", "toys", "books", "other"]),
+      pickupType: z.enum(["porch", "store", "publicSpot"]),
+      pickupAddress: z.string().default(""),
+      lat: z.number().default(0),
+      lng: z.number().default(0),
+      minBid: z.number().positive(),
+      duration: z.number().int().min(1).max(168).default(24),
+    })
+  ),
+  async (c) => {
+    const user = c.get("user")!;
+    const body = c.req.valid("json");
+    const endsAt = new Date(Date.now() + body.duration * 60 * 60 * 1000);
+
+    const listing = await prisma.listing.create({
+      data: {
+        title: body.title,
+        description: body.description,
+        photos: JSON.stringify(body.photos),
+        condition: body.condition,
+        category: body.category,
+        pickupType: body.pickupType,
+        pickupAddress: body.pickupAddress,
+        lat: body.lat,
+        lng: body.lng,
+        sellerId: user.id,
+        minBid: body.minBid,
+        currentBid: null,
+        status: "live",
+        endsAt,
+      },
+      include: {
+        seller: { select: { id: true, name: true, rating: true, completedDeals: true } },
+      },
+    });
+
+    return c.json({ data: { listing } }, 201);
+  }
+);
+
+// GET /api/listings/:id — single listing with bids (public, lazily ends auction)
+listingsRouter.get("/:id", async (c) => {
+  const { id } = c.req.param();
+
+  const found = await prisma.listing.findUnique({
+    where: { id },
+    include: listingDetailInclude,
+  });
+
+  if (!found) {
+    return c.json({ error: { message: "Listing not found", code: "NOT_FOUND" } }, 404);
+  }
+
+  // Lazily end auction if time has passed
+  if (found.status === "live" && new Date() > found.endsAt) {
+    const topBid = found.bids[0];
+    const updated = await prisma.listing.update({
+      where: { id },
+      data: {
+        status: "ended",
+        winnerId: topBid?.bidderId ?? null,
+      },
+      include: listingDetailInclude,
+    });
+    return c.json({ data: { listing: updated } });
+  }
+
+  return c.json({ data: { listing: found } });
+});
+
+// POST /api/listings/:id/bids — place a bid (auth required)
+listingsRouter.post(
+  "/:id/bids",
+  requireAuth,
+  zValidator("json", z.object({ amount: z.number().positive() })),
+  async (c) => {
+    const user = c.get("user")!;
+    const { id } = c.req.param();
+    const { amount } = c.req.valid("json");
+
+    const listing = await prisma.listing.findUnique({ where: { id } });
+    if (!listing) return c.json({ error: { message: "Listing not found", code: "NOT_FOUND" } }, 404);
+    if (listing.status !== "live") return c.json({ error: { message: "Listing is not accepting bids", code: "INVALID_STATUS" } }, 400);
+    if (listing.sellerId === user.id) return c.json({ error: { message: "Cannot bid on your own listing", code: "FORBIDDEN" } }, 403);
+    if (new Date() > listing.endsAt) return c.json({ error: { message: "Auction has ended", code: "AUCTION_ENDED" } }, 400);
+    if (amount < listing.minBid) return c.json({ error: { message: `Bid must be at least $${listing.minBid}`, code: "BID_TOO_LOW" } }, 400);
+    if (listing.currentBid !== null && amount <= listing.currentBid) return c.json({ error: { message: "Bid must be higher than current bid", code: "BID_TOO_LOW" } }, 400);
+
+    const bid = await prisma.bid.create({
+      data: { listingId: listing.id, bidderId: user.id, amount },
+      include: { bidder: { select: { id: true, name: true, rating: true } } },
+    });
+
+    await prisma.listing.update({
+      where: { id },
+      data: { currentBid: amount },
+    });
+
+    return c.json({ data: { bid } }, 201);
+  }
+);
+
+// POST /api/listings/:id/pay — winner pays (auth required)
+listingsRouter.post("/:id/pay", requireAuth, async (c) => {
+  const user = c.get("user")!;
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      winnerId: true,
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
+    },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "ended") return c.json({ error: { message: "Listing is not in ended state", code: "INVALID_STATUS" } }, 400);
+
+  const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  if (winnerId !== user.id) return c.json({ error: { message: "Only the winner can pay", code: "FORBIDDEN" } }, 403);
+
+  const updated = await prisma.listing.update({
+    where: { id },
+    data: { status: "paid", buyerConfirmed: false, sellerConfirmed: false },
+    include: {
+      seller: { select: { id: true, name: true, rating: true, completedDeals: true } },
+      bids: { orderBy: { amount: "desc" as const }, take: 5, include: { bidder: { select: { id: true, name: true, rating: true } } } },
+    },
+  });
+
+  return c.json({ data: { listing: updated } });
+});
+
+// POST /api/listings/:id/confirm — buyer or seller confirms pickup
+listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
+  const user = c.get("user")!;
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      sellerId: true,
+      winnerId: true,
+      buyerConfirmed: true,
+      sellerConfirmed: true,
+      currentBid: true,
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
+    },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "paid") return c.json({ error: { message: "Not in paid state", code: "INVALID_STATUS" } }, 400);
+
+  const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  const isBuyer = user.id === winnerId;
+  const isSeller = user.id === listing.sellerId;
+  if (!isBuyer && !isSeller) return c.json({ error: { message: "Not authorized", code: "FORBIDDEN" } }, 403);
+
+  const newBuyer = isBuyer ? true : listing.buyerConfirmed;
+  const newSeller = isSeller ? true : listing.sellerConfirmed;
+  const bothConfirmed = newBuyer && newSeller;
+
+  const updated = await prisma.listing.update({
+    where: { id },
+    data: {
+      buyerConfirmed: newBuyer,
+      sellerConfirmed: newSeller,
+      ...(bothConfirmed ? { status: "completed" } : {}),
+    },
+    include: {
+      seller: { select: { id: true, name: true, rating: true, completedDeals: true } },
+      bids: { orderBy: { amount: "desc" as const }, take: 5, include: { bidder: { select: { id: true, name: true, rating: true } } } },
+    },
+  });
+
+  // Release payout when both confirm
+  if (bothConfirmed) {
+    const payout = Math.round((listing.currentBid ?? 0) * 0.9 * 100) / 100;
+    await Promise.all([
+      prisma.user.update({ where: { id: listing.sellerId }, data: { balance: { increment: payout }, completedDeals: { increment: 1 } } }),
+      winnerId ? prisma.user.update({ where: { id: winnerId }, data: { completedDeals: { increment: 1 } } }) : Promise.resolve(),
+    ]);
+  }
+
+  return c.json({ data: { listing: updated } });
+});
+
+export { listingsRouter };
