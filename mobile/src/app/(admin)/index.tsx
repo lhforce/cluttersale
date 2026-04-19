@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Pressable,
 } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -20,11 +21,22 @@ import {
   TrendingUp,
   LogOut,
   ChevronRight,
+  ShoppingBag,
 } from "lucide-react-native";
 import { adminApi } from "@/lib/api/admin-api";
 import { adminAuthClient } from "@/lib/auth/admin-auth-client";
 import { useAdminSession, useInvalidateAdminSession } from "@/lib/auth/use-admin-session";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+type Period = "all" | "day" | "week" | "month" | "year";
+
+const PERIODS: { key: Period; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "day", label: "Today" },
+  { key: "week", label: "Week" },
+  { key: "month", label: "Month" },
+  { key: "year", label: "Year" },
+];
 
 interface KPIs {
   totalUsers: number;
@@ -35,6 +47,7 @@ interface KPIs {
   openDisputes: number;
   activeCoupons: number;
   totalBids: number;
+  totalSales: number;
   totalRevenue: number;
   recentUsers: Array<{
     id: string;
@@ -52,6 +65,9 @@ function StatCard({
   icon: Icon,
   iconColor,
   bgColor,
+  period,
+  onPeriodChange,
+  activePeriod,
 }: {
   label: string;
   value: string | number;
@@ -59,17 +75,24 @@ function StatCard({
   icon: any;
   iconColor: string;
   bgColor: string;
+  period: Period;
+  activePeriod: Period;
+  onPeriodChange: (p: Period) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+
   return (
-    <View
+    <Pressable
+      onPress={() => setExpanded((v) => !v)}
       style={{
         flex: 1,
         backgroundColor: "rgba(255,255,255,0.05)",
         borderRadius: 16,
         padding: 16,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.08)",
+        borderColor: expanded ? iconColor + "60" : "rgba(255,255,255,0.08)",
       }}
+      testID={`stat-card-${label.toLowerCase().replace(/\s/g, "-")}`}
     >
       <View
         style={{
@@ -97,7 +120,45 @@ function StatCard({
           {subValue}
         </Text>
       ) : null}
-    </View>
+
+      {expanded ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 10 }}>
+          {PERIODS.map((p) => (
+            <Pressable
+              key={p.key}
+              onPress={(e) => {
+                onPeriodChange(p.key);
+              }}
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 6,
+                backgroundColor:
+                  activePeriod === p.key ? iconColor + "30" : "rgba(255,255,255,0.07)",
+                borderWidth: 1,
+                borderColor:
+                  activePeriod === p.key ? iconColor : "rgba(255,255,255,0.1)",
+              }}
+              testID={`period-${p.key}`}
+            >
+              <Text
+                style={{
+                  fontSize: 10,
+                  fontWeight: "700",
+                  color: activePeriod === p.key ? iconColor : "#6B7280",
+                }}
+              >
+                {p.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      <Text style={{ fontSize: 9, color: "#374151", marginTop: 6, fontWeight: "600", letterSpacing: 0.5 }}>
+        {activePeriod === "all" ? "ALL TIME" : PERIODS.find((p) => p.key === activePeriod)?.label.toUpperCase()}  ▾
+      </Text>
+    </Pressable>
   );
 }
 
@@ -107,14 +168,16 @@ export default function AdminDashboard() {
   const { data: adminSession } = useAdminSession();
   const queryClient = useQueryClient();
 
+  const [period, setPeriod] = useState<Period>("all");
+
   const {
     data: kpis,
     isLoading,
     refetch,
     isRefetching,
   } = useQuery({
-    queryKey: ["admin-kpis"],
-    queryFn: () => adminApi.get<KPIs>("/api/admin/kpis"),
+    queryKey: ["admin-kpis", period],
+    queryFn: () => adminApi.get<KPIs>(`/api/admin/kpis?period=${period}`),
     refetchInterval: 30000,
   });
 
@@ -124,6 +187,12 @@ export default function AdminDashboard() {
     queryClient.clear();
     router.replace("/(tabs)" as any);
   };
+
+  const cardProps = (p: Period) => ({
+    period,
+    activePeriod: p,
+    onPeriodChange: (newPeriod: Period) => setPeriod(newPeriod),
+  });
 
   return (
     <LinearGradient colors={["#0D1117", "#0D1F2D"]} style={{ flex: 1 }}>
@@ -187,6 +256,13 @@ export default function AdminDashboard() {
           </TouchableOpacity>
         </View>
 
+        {/* Global period hint */}
+        <View style={{ paddingHorizontal: 20, marginBottom: 16 }}>
+          <Text style={{ fontSize: 11, color: "#4A5568", fontWeight: "600" }}>
+            Tap any card to change its time filter
+          </Text>
+        </View>
+
         {isLoading ? (
           <View style={{ padding: 40, alignItems: "center" }}>
             <ActivityIndicator color="#00BFA5" size="large" testID="kpis-loading" />
@@ -202,6 +278,7 @@ export default function AdminDashboard() {
                 icon={Users}
                 iconColor="#00BFA5"
                 bgColor="rgba(0,191,165,0.15)"
+                {...cardProps(period)}
               />
               <StatCard
                 label="Platform Revenue"
@@ -210,6 +287,7 @@ export default function AdminDashboard() {
                 icon={DollarSign}
                 iconColor="#F6D860"
                 bgColor="rgba(246,216,96,0.15)"
+                {...cardProps(period)}
               />
             </View>
 
@@ -222,6 +300,7 @@ export default function AdminDashboard() {
                 icon={Package}
                 iconColor="#60A5FA"
                 bgColor="rgba(96,165,250,0.15)"
+                {...cardProps(period)}
               />
               <StatCard
                 label="Open Disputes"
@@ -230,17 +309,19 @@ export default function AdminDashboard() {
                 icon={AlertTriangle}
                 iconColor="#FB923C"
                 bgColor="rgba(251,146,60,0.15)"
+                {...cardProps(period)}
               />
             </View>
 
             {/* Row 3: Coupons + Bids */}
-            <View style={{ flexDirection: "row", gap: 10, marginBottom: 24 }}>
+            <View style={{ flexDirection: "row", gap: 10, marginBottom: 10 }}>
               <StatCard
                 label="Active Coupons"
                 value={kpis?.activeCoupons ?? 0}
                 icon={Tag}
                 iconColor="#A78BFA"
                 bgColor="rgba(167,139,250,0.15)"
+                {...cardProps(period)}
               />
               <StatCard
                 label="Total Bids"
@@ -248,7 +329,22 @@ export default function AdminDashboard() {
                 icon={TrendingUp}
                 iconColor="#34D399"
                 bgColor="rgba(52,211,153,0.15)"
+                {...cardProps(period)}
               />
+            </View>
+
+            {/* Row 4: Total Sales */}
+            <View style={{ flexDirection: "row", gap: 10, marginBottom: 24 }}>
+              <StatCard
+                label="Total Sales"
+                value={kpis?.totalSales ?? 0}
+                subValue="completed listings"
+                icon={ShoppingBag}
+                iconColor="#F472B6"
+                bgColor="rgba(244,114,182,0.15)"
+                {...cardProps(period)}
+              />
+              <View style={{ flex: 1 }} />
             </View>
 
             {/* Quick Nav */}

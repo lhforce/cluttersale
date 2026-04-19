@@ -25,6 +25,23 @@ adminRouter.use("*", async (c, next) => {
 
 // KPI Dashboard
 adminRouter.get("/kpis", async (c) => {
+  const period = c.req.query("period") ?? "all";
+
+  let startDate: Date | undefined;
+  const now = new Date();
+  if (period === "day") {
+    startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  } else if (period === "week") {
+    const day = now.getDay();
+    startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day);
+  } else if (period === "month") {
+    startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+  } else if (period === "year") {
+    startDate = new Date(now.getFullYear(), 0, 1);
+  }
+
+  const dateFilter = startDate ? { createdAt: { gte: startDate } } : {};
+
   const [
     totalUsers,
     activeUsers,
@@ -34,16 +51,18 @@ adminRouter.get("/kpis", async (c) => {
     openDisputes,
     activeCoupons,
     totalBids,
+    totalSales,
     recentUsers,
   ] = await Promise.all([
-    prisma.user.count({ where: { role: "user" } }),
-    prisma.user.count({ where: { role: "user", status: "active" } }),
-    prisma.listing.count(),
-    prisma.listing.count({ where: { status: "live" } }),
-    prisma.dispute.count(),
-    prisma.dispute.count({ where: { status: { in: ["open", "investigating"] } } }),
+    prisma.user.count({ where: { role: "user", ...dateFilter } }),
+    prisma.user.count({ where: { role: "user", status: "active", ...dateFilter } }),
+    prisma.listing.count({ where: { ...dateFilter } }),
+    prisma.listing.count({ where: { status: "live", ...dateFilter } }),
+    prisma.dispute.count({ where: { ...dateFilter } }),
+    prisma.dispute.count({ where: { status: { in: ["open", "investigating"] }, ...dateFilter } }),
     prisma.couponCode.count({ where: { isActive: true } }),
-    prisma.bid.count(),
+    prisma.bid.count({ where: { placedAt: startDate ? { gte: startDate } : undefined } }),
+    prisma.listing.count({ where: { status: "sold", ...dateFilter } }),
     prisma.user.findMany({
       where: { role: "user" },
       orderBy: { createdAt: "desc" },
@@ -52,8 +71,11 @@ adminRouter.get("/kpis", async (c) => {
     }),
   ]);
 
-  // Calculate estimated revenue (10% platform fee on all bids)
-  const bids = await prisma.bid.aggregate({ _sum: { amount: true } });
+  // Calculate estimated revenue (10% platform fee on bids in period)
+  const bids = await prisma.bid.aggregate({
+    _sum: { amount: true },
+    where: startDate ? { placedAt: { gte: startDate } } : {},
+  });
   const totalRevenue = (bids._sum.amount ?? 0) * 0.1;
 
   return c.json({
@@ -66,6 +88,7 @@ adminRouter.get("/kpis", async (c) => {
       openDisputes,
       activeCoupons,
       totalBids,
+      totalSales,
       totalRevenue,
       recentUsers,
     },
