@@ -14,7 +14,7 @@ const envSchema = z.object({
   // Better Auth
   BETTER_AUTH_SECRET: z.string().min(1, "BETTER_AUTH_SECRET is required"),
   // Admin credentials
-  ADMIN_EMAIL: z.string().email().default("admin@cluttersale.com"),
+  ADMIN_EMAIL: z.string().email().default("admin@clutter.sale"),
   ADMIN_PASSWORD: z.string().min(8).default("Admin1234!"),
 });
 

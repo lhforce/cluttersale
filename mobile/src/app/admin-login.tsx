@@ -17,7 +17,7 @@ import { useInvalidateAdminSession } from "@/lib/auth/use-admin-session";
 import { adminApi } from "@/lib/api/admin-api";
 
 export default function AdminLogin() {
-  const [email, setEmail] = useState("admin@cluttersale.com");
+  const [email, setEmail] = useState("admin@clutter.sale");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const invalidateSession = useInvalidateAdminSession();
