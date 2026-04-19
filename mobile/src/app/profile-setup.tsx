@@ -30,6 +30,7 @@ import { useClutterStore } from "@/lib/state/clutter-store";
 import { useSafeTop } from "@/lib/useSafeTop";
 import { authClient } from "@/lib/auth/auth-client";
 import { api } from "@/lib/api/api";
+import { uploadFile } from "@/lib/upload";
 
 type Step = "terms" | "name" | "address" | "phone" | "account" | "photo";
 const STEPS: Step[] = ["terms", "name", "address", "phone", "account", "photo"];
@@ -93,6 +94,8 @@ export default function ProfileSetup() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [avatarCdnUrl, setAvatarCdnUrl] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -108,13 +111,28 @@ export default function ProfileSetup() {
 
   const pickPhoto = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      setAvatar(result.assets[0].uri);
+      const asset = result.assets[0];
+      setAvatar(asset.uri);
+      setAvatarCdnUrl(null);
+      setIsUploadingAvatar(true);
+      try {
+        const uploaded = await uploadFile(
+          asset.uri,
+          asset.fileName ?? `avatar-${Date.now()}.jpg`,
+          asset.mimeType ?? "image/jpeg"
+        );
+        setAvatarCdnUrl(uploaded.url);
+      } catch {
+        setError("Photo upload failed — you can still continue or try again.");
+      } finally {
+        setIsUploadingAvatar(false);
+      }
     }
   };
 
@@ -152,13 +170,15 @@ export default function ProfileSetup() {
       await api.put("/api/users/me", {
         phone,
         zipcode: address.split(",").pop()?.trim() ?? "",
+        ...(avatarCdnUrl ? { image: avatarCdnUrl } : {}),
       }).catch(() => {});
 
       // Save to Zustand
       setUserName(name.trim());
       setUserPhone(phone);
       storeSetAddress(address.trim());
-      if (avatar) storeSetAvatar(avatar);
+      if (avatarCdnUrl) storeSetAvatar(avatarCdnUrl);
+      else if (avatar) storeSetAvatar(avatar);
       setProfileSetupComplete(true);
       completeOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -576,10 +596,25 @@ export default function ProfileSetup() {
                 }}
               >
                 {avatar ? (
-                  <Image
-                    source={{ uri: avatar }}
-                    style={{ width: 140, height: 140, borderRadius: 70 }}
-                  />
+                  <View style={{ width: 140, height: 140, borderRadius: 70, overflow: "hidden" }}>
+                    <Image
+                      source={{ uri: avatar }}
+                      style={{ width: 140, height: 140, borderRadius: 70 }}
+                    />
+                    {isUploadingAvatar ? (
+                      <View
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          backgroundColor: "rgba(0,0,0,0.45)",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <ActivityIndicator color="#fff" />
+                      </View>
+                    ) : null}
+                  </View>
                 ) : (
                   <View style={{ alignItems: "center", gap: 8 }}>
                     <Camera color={COLORS.orange} size={40} />
@@ -625,7 +660,7 @@ export default function ProfileSetup() {
           <Pressable
             onPress={handleContinue}
             testID="setup-continue-button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isUploadingAvatar}
           >
             <LinearGradient
               colors={buttonColor}

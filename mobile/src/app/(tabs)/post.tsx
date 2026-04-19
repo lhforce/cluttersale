@@ -30,6 +30,7 @@ import { useClutterStore } from "@/lib/state/clutter-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/api";
 import { authClient } from "@/lib/auth/auth-client";
+import { uploadFile } from "@/lib/upload";
 
 const CONDITIONS: { key: Condition; label: string }[] = [
   { key: "new", label: "Like new" },
@@ -86,7 +87,9 @@ export default function PostScreen() {
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
 
-  const [photos, setPhotos] = useState<string[]>([]);
+  // Each entry: { previewUri, cdnUrl | null (uploading), failed }
+  type PhotoEntry = { previewUri: string; cdnUrl: string | null; failed: boolean };
+  const [photos, setPhotos] = useState<PhotoEntry[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [condition, setCondition] = useState<Condition>("good");
@@ -96,7 +99,9 @@ export default function PostScreen() {
   const [duration, setDuration] = useState<24 | 48>(48);
   const [permError, setPermError] = useState<string | null>(null);
 
-  const canPublish = photos.length >= 1 && title.trim().length > 2;
+  const uploadingCount = photos.filter((p) => p.cdnUrl === null && !p.failed).length;
+  const cdnUrls = photos.filter((p) => p.cdnUrl !== null).map((p) => p.cdnUrl as string);
+  const canPublish = cdnUrls.length >= 1 && title.trim().length > 2 && uploadingCount === 0;
 
   const { mutate: createListing, isPending: isPublishing } = useMutation({
     mutationFn: (payload: any) =>
@@ -115,6 +120,30 @@ export default function PostScreen() {
     },
   });
 
+  const startUpload = (asset: ImagePicker.ImagePickerAsset) => {
+    const previewUri = asset.uri;
+    const filename = asset.fileName ?? `photo-${Date.now()}.jpg`;
+    const mimeType = asset.mimeType ?? "image/jpeg";
+    const entry: PhotoEntry = { previewUri, cdnUrl: null, failed: false };
+    setPhotos((prev) => [...prev, entry].slice(0, 5));
+    uploadFile(previewUri, filename, mimeType)
+      .then((result) => {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.previewUri === previewUri ? { ...p, cdnUrl: result.url } : p
+          )
+        );
+      })
+      .catch(() => {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.previewUri === previewUri ? { ...p, failed: true } : p
+          )
+        );
+        setPermError("Upload failed — tap X to remove and try again.");
+      });
+  };
+
   const pickImages = async () => {
     Haptics.selectionAsync();
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -123,14 +152,13 @@ export default function PostScreen() {
       return;
     }
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"] as any,
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: 5 - photos.length,
       quality: 0.7,
     });
     if (!res.canceled) {
-      const uris = res.assets.map((a) => a.uri);
-      setPhotos([...photos, ...uris].slice(0, 5));
+      res.assets.forEach((asset) => startUpload(asset));
     }
   };
 
@@ -143,12 +171,12 @@ export default function PostScreen() {
     }
     const res = await ImagePicker.launchCameraAsync({ quality: 0.7 });
     if (!res.canceled) {
-      setPhotos([...photos, res.assets[0].uri].slice(0, 5));
+      startUpload(res.assets[0]);
     }
   };
 
   const removePhoto = (i: number) => {
-    setPhotos(photos.filter((_, idx) => idx !== i));
+    setPhotos((prev) => prev.filter((_, idx) => idx !== i));
   };
 
   const publish = () => {
@@ -161,7 +189,7 @@ export default function PostScreen() {
     createListing({
       title: title.trim(),
       description: description.trim(),
-      photos,
+      photos: cdnUrls,
       condition,
       category,
       pickupType: pickup,
@@ -224,13 +252,43 @@ export default function PostScreen() {
             style={{ flexGrow: 0 }}
             contentContainerStyle={{ gap: 10, paddingVertical: 4 }}
           >
-            {photos.map((uri, i) => (
+            {photos.map((photo, i) => (
               <View key={i} style={{ position: "relative" }}>
                 <Image
-                  source={{ uri }}
+                  source={{ uri: photo.previewUri }}
                   style={{ width: 100, height: 100, borderRadius: 14 }}
                   contentFit="cover"
                 />
+                {photo.cdnUrl === null && !photo.failed ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      borderRadius: 14,
+                      backgroundColor: "rgba(0,0,0,0.45)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <ActivityIndicator color="#fff" size="small" />
+                  </View>
+                ) : null}
+                {photo.failed ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      borderRadius: 14,
+                      backgroundColor: "rgba(198,40,40,0.65)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text style={{ color: "#fff", fontSize: 10, fontWeight: "700" }}>
+                      Failed
+                    </Text>
+                  </View>
+                ) : null}
                 <Pressable
                   onPress={() => removePhoto(i)}
                   style={{

@@ -57,6 +57,47 @@ app.use("*", async (c, next) => {
   await next();
 });
 
+// File upload endpoint (no auth required — mobile app handles context)
+app.post("/api/upload", async (c) => {
+  const formData = await c.req.formData();
+  const file = formData.get("file");
+
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: "No file provided" }, 400);
+  }
+
+  const storageForm = new FormData();
+  storageForm.append("file", file);
+
+  const response = await fetch("https://storage.vibecodeapp.com/v1/files/upload", {
+    method: "POST",
+    body: storageForm,
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    return c.json({ error: (error as { error?: string }).error || "Upload failed" }, 500);
+  }
+
+  const result = await response.json() as { file: unknown };
+  return c.json({ data: result.file });
+});
+
+// File delete endpoint
+app.delete("/api/files/:id", async (c) => {
+  const { id } = c.req.param();
+
+  const response = await fetch(`https://storage.vibecodeapp.com/v1/files/${id}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    return c.json({ error: "Delete failed" }, 500);
+  }
+
+  return c.json({ data: { success: true } });
+});
+
 // Auth routes (Better Auth owns these responses - no envelope)
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
