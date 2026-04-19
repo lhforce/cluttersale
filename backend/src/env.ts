@@ -10,7 +10,7 @@ const envSchema = z.object({
   NODE_ENV: z.string().optional(),
   BACKEND_URL: z.string().optional().default("http://localhost:3000"),
   // Database
-  DATABASE_URL: z.string().default("file:./dev.db"),
+  DATABASE_URL: z.string().default("postgresql://postgres:%qx%K!QUrBuVpDr%8FN9CZ@db.dumwejtapbuhsgzvigrx.supabase.co:5432/postgres"),
   // Better Auth
   BETTER_AUTH_SECRET: z.string().min(1, "BETTER_AUTH_SECRET is required"),
   // Admin credentials
