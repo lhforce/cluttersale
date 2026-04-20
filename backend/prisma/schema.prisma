@@ -21,6 +21,7 @@ model User {
   completedDeals Int          @default(0)
   balance        Float        @default(0.0)
   zipcode        String?
+  pushToken      String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   sessions       Session[]
@@ -88,8 +89,9 @@ model Listing {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   winnerId         String?
-  buyerConfirmed   Boolean  @default(false)
-  sellerConfirmed  Boolean  @default(false)
+  buyerConfirmed       Boolean  @default(false)
+  sellerConfirmed      Boolean  @default(false)
+  endingSoonNotified   Boolean  @default(false)
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]

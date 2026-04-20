@@ -4,11 +4,13 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { rateLimiter } from "hono-rate-limiter";
 import { auth } from "./auth";
+import { prisma } from "./prisma";
 import { adminRouter } from "./routes/admin";
 import { adminSetupRouter } from "./routes/admin-setup";
 import { sampleRouter } from "./routes/sample";
 import { listingsRouter } from "./routes/listings";
 import { usersRouter } from "./routes/users";
+import { sendPushNotifications } from "./lib/notifications";
 
 const app = new Hono<{
   Variables: {
@@ -166,6 +168,44 @@ app.onError((err, c) => {
 });
 
 const port = Number(process.env.PORT) || 3000;
+
+// Background job: notify bidders when auction ends in ~1 hour
+setInterval(async () => {
+  try {
+    const now = new Date();
+    const in45min = new Date(now.getTime() + 45 * 60 * 1000);
+    const in75min = new Date(now.getTime() + 75 * 60 * 1000);
+
+    const endingSoon = await prisma.listing.findMany({
+      where: { status: "live", endsAt: { gte: in45min, lte: in75min }, endingSoonNotified: false },
+      include: {
+        bids: { include: { bidder: { select: { id: true, pushToken: true } } } },
+        seller: { select: { pushToken: true } },
+      },
+    });
+
+    for (const listing of endingSoon) {
+      const tokens = new Map<string, string>();
+      if (listing.seller.pushToken) tokens.set(listing.sellerId, listing.seller.pushToken);
+      for (const bid of listing.bids) {
+        if (bid.bidder.pushToken) tokens.set(bid.bidderId, bid.bidder.pushToken);
+      }
+      if (tokens.size > 0) {
+        await sendPushNotifications(
+          Array.from(tokens.values()).map((token) => ({
+            token,
+            title: "Auction ending soon!",
+            body: `"${listing.title}" ends in ~1 hour. Don't miss out!`,
+            data: { listingId: listing.id, type: "ending_soon" },
+          }))
+        );
+      }
+      await prisma.listing.update({ where: { id: listing.id }, data: { endingSoonNotified: true } });
+    }
+  } catch (err) {
+    console.error("[ending-soon-job]", err);
+  }
+}, 10 * 60 * 1000);
 
 export default {
   port,

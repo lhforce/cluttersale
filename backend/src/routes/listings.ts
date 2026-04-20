@@ -4,6 +4,7 @@ import { prisma } from "../prisma";
 import { auth } from "../auth";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { sendPushNotifications } from "../lib/notifications";
 
 type Variables = {
   user: typeof auth.$Infer.Session.user | null;
@@ -172,6 +173,29 @@ listingsRouter.post(
       data: { currentBid: amount },
     });
 
+    // Notify previous highest bidder if there was one
+    if (listing.currentBid !== null && listing.currentBid !== undefined) {
+      const previousTopBid = await prisma.bid.findFirst({
+        where: { listingId: id, bidderId: { not: user.id } },
+        orderBy: { amount: "desc" },
+        select: { bidderId: true },
+      });
+      if (previousTopBid) {
+        const prevBidder = await prisma.user.findUnique({
+          where: { id: previousTopBid.bidderId },
+          select: { pushToken: true },
+        });
+        if (prevBidder?.pushToken) {
+          await sendPushNotifications([{
+            token: prevBidder.pushToken,
+            title: "You've been outbid!",
+            body: `Someone bid higher on "${listing.title}". Bid again to stay in the lead.`,
+            data: { listingId: listing.id, type: "outbid" },
+          }]);
+        }
+      }
+    }
+
     return c.json({ data: { bid } }, 201);
   }
 );
@@ -260,6 +284,26 @@ listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
       prisma.user.update({ where: { id: listing.sellerId }, data: { balance: { increment: payout }, completedDeals: { increment: 1 } } }),
       winnerId ? prisma.user.update({ where: { id: winnerId }, data: { completedDeals: { increment: 1 } } }) : Promise.resolve(),
     ]);
+
+    // Notify both parties when deal is complete
+    const [seller, winner] = await Promise.all([
+      prisma.user.findUnique({ where: { id: listing.sellerId }, select: { pushToken: true } }),
+      winnerId ? prisma.user.findUnique({ where: { id: winnerId }, select: { pushToken: true } }) : null,
+    ]);
+    const notifications: Array<{ token: string; title: string; body: string; data: Record<string, string> }> = [];
+    if (seller?.pushToken) notifications.push({
+      token: seller.pushToken,
+      title: "Deal complete!",
+      body: `Your item "${updated.title}" sold. $${payout} added to your balance.`,
+      data: { listingId: listing.id, type: "deal_completed" },
+    });
+    if (winner?.pushToken) notifications.push({
+      token: winner.pushToken,
+      title: "Deal complete!",
+      body: `Pickup confirmed for "${updated.title}". Enjoy your item!`,
+      data: { listingId: listing.id, type: "deal_completed" },
+    });
+    if (notifications.length > 0) await sendPushNotifications(notifications);
   }
 
   return c.json({ data: { listing: updated } });

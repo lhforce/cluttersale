@@ -90,4 +90,18 @@ usersRouter.get("/me/bids", requireAuth, async (c) => {
   return c.json({ data: { listings } });
 });
 
+// POST /api/users/push-token — register Expo push token
+usersRouter.post("/push-token", async (c) => {
+  const user = c.get("user");
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const { token } = await c.req.json();
+  if (!token || typeof token !== "string") {
+    return c.json({ error: { message: "Invalid token", code: "INVALID_TOKEN" } }, 400);
+  }
+
+  await prisma.user.update({ where: { id: user.id }, data: { pushToken: token } });
+  return c.json({ data: { success: true } });
+});
+
 export { usersRouter };
