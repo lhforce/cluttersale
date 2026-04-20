@@ -108,6 +108,14 @@ function RootLayoutNav() {
         }}
       />
       <Stack.Screen
+        name="rate/[id]"
+        options={{
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.75],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="sold/[id]"
         options={{ presentation: "card", animation: "slide_from_right" }}
       />

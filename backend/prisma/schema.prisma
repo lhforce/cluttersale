@@ -30,6 +30,8 @@ model User {
   bids           Bid[]
   disputesAsBuyer  Dispute[]  @relation("BuyerDisputes")
   disputesAsSeller Dispute[]  @relation("SellerDisputes")
+  ratingsGiven     Rating[]   @relation("RatingsGiven")
+  ratingsReceived  Rating[]   @relation("RatingsReceived")
 }
 
 model Session {
@@ -97,6 +99,7 @@ model Listing {
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]
+  ratings       Rating[]
 
   @@index([status])
   @@index([endsAt])
@@ -132,6 +135,21 @@ model Dispute {
   listing     Listing   @relation(fields: [listingId], references: [id])
   buyer       User      @relation("BuyerDisputes", fields: [buyerId], references: [id])
   seller      User      @relation("SellerDisputes", fields: [sellerId], references: [id])
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  listingId String
+  fromId    String
+  toId      String
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  from      User     @relation("RatingsGiven", fields: [fromId], references: [id])
+  to        User     @relation("RatingsReceived", fields: [toId], references: [id])
+
+  @@unique([listingId, fromId])
 }
 
 model CouponCode {

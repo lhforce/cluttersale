@@ -10,6 +10,7 @@ import { adminSetupRouter } from "./routes/admin-setup";
 import { sampleRouter } from "./routes/sample";
 import { listingsRouter } from "./routes/listings";
 import { usersRouter } from "./routes/users";
+import { ratingsRouter } from "./routes/ratings";
 import { sendPushNotifications } from "./lib/notifications";
 import Stripe from "stripe";
 
@@ -150,6 +151,7 @@ app.route("/api/admin-setup", adminSetupRouter);
 // Listings and users routes
 app.route("/api/listings", listingsRouter);
 app.route("/api/users", usersRouter);
+app.route("/api/ratings", ratingsRouter);
 
 // Health check
 app.get("/health", (c) => c.json({ status: "ok" }));

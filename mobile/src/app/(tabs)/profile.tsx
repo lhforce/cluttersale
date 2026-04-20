@@ -23,6 +23,8 @@ import {
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney } from "@/lib/format";
+import { useQuery } from "@tanstack/react-query";
+import { authClient } from "@/lib/auth/auth-client";
 
 function StatCard({
   icon,
@@ -136,6 +138,21 @@ export default function ProfileScreen() {
   const user = useClutterStore((s) => s.user);
   const listings = useClutterStore((s) => s.listings);
   const resetDemo = useClutterStore((s) => s.resetDemo);
+
+  const { data: session } = authClient.useSession();
+  const userId = session?.user?.id ?? "";
+
+  const { data: ratingsData } = useQuery({
+    queryKey: ["user-ratings", userId],
+    queryFn: async () => {
+      if (!userId) return null;
+      const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL!;
+      const r = await fetch(`${baseUrl}/api/ratings/user/${userId}`);
+      return r.json() as Promise<{ data: { user: { rating: number; completedDeals: number }; ratings: Array<{ id: string; score: number; comment: string | null; createdAt: string; from: { name: string }; listing: { title: string } }> } }>;
+    },
+    enabled: !!userId,
+    staleTime: 30000,
+  });
 
   const soldCount = listings.filter(
     (l) => l.sellerId === user.id && l.status === "completed"
@@ -349,13 +366,13 @@ export default function ProfileScreen() {
           <StatCard
             icon={<Handshake color={COLORS.teal} size={20} />}
             label="Completed deals"
-            value={String(user.completedDeals)}
+            value={String(ratingsData?.data?.user?.completedDeals ?? user.completedDeals)}
             accent={COLORS.teal}
           />
           <StatCard
             icon={<Star color={COLORS.orange} size={20} />}
             label="Rating"
-            value={`${user.rating.toFixed(1)} ★`}
+            value={`${(ratingsData?.data?.user?.rating ?? user.rating).toFixed(1)} ★`}
             accent={COLORS.orange}
           />
           <StatCard
@@ -365,6 +382,36 @@ export default function ProfileScreen() {
             accent={COLORS.green}
           />
         </View>
+
+        {/* Recent reviews */}
+        {(ratingsData?.data?.ratings?.length ?? 0) > 0 ? (
+          <View style={{ marginHorizontal: 20, marginBottom: 20 }}>
+            <Text style={{ fontWeight: "800", color: COLORS.ink, fontSize: 16, marginBottom: 12 }}>
+              Recent Reviews
+            </Text>
+            {ratingsData!.data.ratings.slice(0, 5).map((r) => (
+              <View key={r.id} style={{
+                backgroundColor: "#fff", borderRadius: 14, padding: 14,
+                borderWidth: 1, borderColor: COLORS.line, marginBottom: 8,
+              }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <Text style={{ fontWeight: "700", color: COLORS.ink, fontSize: 14 }}>{r.from.name}</Text>
+                  <View style={{ flexDirection: "row", gap: 2 }}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} size={12} color={s <= r.score ? COLORS.orange : "#D1D5DB"} fill={s <= r.score ? COLORS.orange : "transparent"} />
+                    ))}
+                  </View>
+                </View>
+                {r.comment ? (
+                  <Text style={{ color: COLORS.inkSoft, fontSize: 13, lineHeight: 18 }}>{r.comment}</Text>
+                ) : null}
+                <Text style={{ color: COLORS.muted, fontSize: 11, marginTop: 4 }}>
+                  {r.listing.title} · {new Date(r.createdAt).toLocaleDateString()}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
 
         {/* Menu */}
         <View

@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { ShieldCheck, CheckCircle2, MapPin, Clock, ArrowLeft } from "lucide-react-native";
+import { ShieldCheck, CheckCircle2, MapPin, Clock, ArrowLeft, Star } from "lucide-react-native";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth/auth-client";
 import { api } from "@/lib/api/api";
@@ -260,9 +260,27 @@ export default function PickupScreen() {
               </>
             )}
 
-            <Text style={{ color: COLORS.muted, fontSize: 13, textAlign: "center", marginTop: 16, lineHeight: 19 }}>
-              Leave a rating to help the community!
-            </Text>
+            <Pressable
+              testID="rate-counterparty-button"
+              onPress={() => router.push(`/rate/${id}?toName=${encodeURIComponent(counterparty.name ?? "")}&role=${isBuyer ? "buyer" : "seller"}` as any)}
+              style={{
+                marginTop: 16,
+                backgroundColor: "#FFF8E1",
+                borderRadius: 14,
+                padding: 14,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                borderWidth: 1,
+                borderColor: "#FDE68A",
+              }}
+            >
+              <Star color={COLORS.orange} size={18} fill={COLORS.orange} />
+              <Text style={{ color: COLORS.orange, fontWeight: "700", fontSize: 15 }}>
+                Rate {counterparty.name ?? "counterparty"}
+              </Text>
+            </Pressable>
 
             <Pressable
               testID="done-button"
