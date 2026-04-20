@@ -36,3 +36,4 @@ studio.log
 
 # Prisma generated files (bunx prisma generate)
 /generated/prisma
+.env
