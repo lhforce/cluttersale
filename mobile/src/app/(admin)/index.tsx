@@ -23,6 +23,7 @@ import {
   LogOut,
   ChevronRight,
   ShoppingBag,
+  ShieldCheck,
   X,
 } from "lucide-react-native";
 import { adminApi } from "@/lib/api/admin-api";
@@ -633,6 +634,13 @@ export default function AdminDashboard() {
                 tab: "disputes",
                 icon: AlertTriangle,
                 color: "#FB923C",
+              },
+              {
+                label: "Escrow",
+                sub: "Release held payments",
+                tab: "escrow",
+                icon: ShieldCheck,
+                color: "#00BFA5",
               },
             ].map(({ label, sub, tab, icon: Icon, color }) => (
               <TouchableOpacity
