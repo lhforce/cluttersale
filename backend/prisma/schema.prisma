@@ -93,6 +93,11 @@ model Listing {
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]
+
+  @@index([status])
+  @@index([endsAt])
+  @@index([sellerId])
+  @@index([status, endsAt])
 }
 
 model Bid {
@@ -103,6 +108,9 @@ model Bid {
   placedAt  DateTime @default(now())
   listing   Listing  @relation(fields: [listingId], references: [id])
   bidder    User     @relation(fields: [bidderId], references: [id])
+
+  @@index([listingId])
+  @@index([bidderId])
 }
 
 model Dispute {
