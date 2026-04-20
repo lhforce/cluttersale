@@ -386,7 +386,7 @@ listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
   return c.json({ data: { listing: updated } });
 });
 
-// POST /api/listings/:id/no-show — seller marks buyer as no-show, partial Stripe capture (auth required)
+// POST /api/listings/:id/no-show — seller marks buyer as no-show, starts 24h dispute window (auth required)
 listingsRouter.post("/:id/no-show", requireAuth, async (c) => {
   const user = c.get("user")!;
   const { id } = c.req.param();
@@ -408,39 +408,16 @@ listingsRouter.post("/:id/no-show", requireAuth, async (c) => {
   if (user.id !== listing.sellerId) return c.json({ error: { message: "Only the seller can report a no-show", code: "FORBIDDEN" } }, 403);
   if (listing.status !== "paid") return c.json({ error: { message: "Listing must be in paid state", code: "INVALID_STATUS" } }, 400);
 
-  const penaltyAmountCents = Math.round((listing.currentBid ?? 0) * 0.10 * 100);
-  const sellerCredit = Math.round((listing.currentBid ?? 0) * 0.05 * 100) / 100;
-
-  // Partial Stripe capture — captures only the penalty; remainder is automatically refunded
-  if (listing.stripePaymentIntentId) {
-    try {
-      const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
-      if (pi.status === "requires_capture") {
-        await stripe.paymentIntents.capture(listing.stripePaymentIntentId, {
-          amount_to_capture: penaltyAmountCents,
-        });
-      }
-    } catch (err) {
-      console.error("[no-show] failed to partially capture payment:", err);
-    }
-  }
-
+  // Start the 24-hour dispute window — do NOT touch Stripe yet
   await prisma.listing.update({
     where: { id },
     data: {
-      status: "no_show",
-      stripePaymentIntentId: null,
-      buyerConfirmed: false,
-      sellerConfirmed: false,
+      status: "no_show_pending",
+      noShowReportedAt: new Date(),
     },
   });
 
-  await prisma.user.update({
-    where: { id: listing.sellerId },
-    data: { balance: { increment: sellerCredit } },
-  });
-
-  // Notify buyer
+  // Notify buyer so they can dispute within 24 hours
   const buyerId = listing.winnerId ?? listing.bids[0]?.bidderId;
   if (buyerId) {
     const buyer = await prisma.user.findUnique({
@@ -450,19 +427,68 @@ listingsRouter.post("/:id/no-show", requireAuth, async (c) => {
     if (buyer?.pushToken) {
       await sendPushNotifications([{
         token: buyer.pushToken,
-        title: "No-show penalty applied",
-        body: "A 10% penalty was charged for missing your pickup. The remaining 90% has been refunded to your card.",
-        data: { listingId: listing.id, type: "no_show" },
+        title: "No-show reported",
+        body: "Your seller reported you missed pickup. You have 24 hours to dispute this in the app.",
+        data: { listingId: listing.id, type: "no_show_pending" },
       }]);
     }
   }
 
-  return c.json({
-    data: {
-      sellerCredit,
-      penalty: Math.round((listing.currentBid ?? 0) * 0.10 * 100) / 100,
+  return c.json({ data: { message: "No-show reported. 24-hour dispute window started." } });
+});
+
+// POST /api/listings/:id/dispute-no-show — buyer disputes a no-show claim (auth required)
+listingsRouter.post("/:id/dispute-no-show", requireAuth, async (c) => {
+  const user = c.get("user")!;
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      sellerId: true,
+      winnerId: true,
+      seller: { select: { pushToken: true } },
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
     },
   });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "no_show_pending") return c.json({ error: { message: "No active no-show report on this listing", code: "INVALID_STATUS" } }, 400);
+
+  const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  if (user.id !== winnerId) return c.json({ error: { message: "Only the buyer can dispute a no-show", code: "FORBIDDEN" } }, 403);
+
+  // Create dispute record
+  await prisma.dispute.create({
+    data: {
+      listingId: listing.id,
+      buyerId: user.id,
+      sellerId: listing.sellerId,
+      reason: "no_show",
+      description: "Buyer disputes no-show claim — buyer was present at pickup location.",
+      status: "open",
+    },
+  });
+
+  // Restore listing to paid state — escrow stays intact, pickup can still be confirmed
+  await prisma.listing.update({
+    where: { id },
+    data: { status: "paid", noShowReportedAt: null },
+  });
+
+  // Notify seller that dispute was filed
+  if (listing.seller.pushToken) {
+    await sendPushNotifications([{
+      token: listing.seller.pushToken,
+      title: "No-show disputed",
+      body: "The buyer disputed your no-show report. An admin will review the case.",
+      data: { listingId: listing.id, type: "no_show_disputed" },
+    }]);
+  }
+
+  return c.json({ data: { message: "Dispute filed. Admin will review." } });
 });
 
 export { listingsRouter };

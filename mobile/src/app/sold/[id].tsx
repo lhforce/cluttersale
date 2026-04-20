@@ -65,13 +65,19 @@ export default function SoldScreen() {
   const fee = Math.round(winningBid * 0.1 * 100) / 100;
   const payout = Math.round(winningBid * 0.9 * 100) / 100;
   const isNoShow = listing.status === "no_show";
+  const isNoShowPending = listing.status === "no_show_pending";
   const isPaid = listing.status === "paid" || listing.status === "completed";
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       {/* Header */}
       <LinearGradient
-        colors={isPaid ? [COLORS.teal, COLORS.tealDark] : isNoShow ? ["#B71C1C", "#7F0000"] : ["#1A2332", "#0D1F2D"]}
+        colors={
+          isPaid ? [COLORS.teal, COLORS.tealDark]
+          : isNoShow ? ["#B71C1C", "#7F0000"]
+          : isNoShowPending ? ["#F59E0B", "#D97706"]
+          : ["#1A2332", "#0D1F2D"]
+        }
         style={{ paddingBottom: 24, paddingTop: insets.top + 8 }}
       >
         <View style={{ paddingHorizontal: 20 }}>
@@ -80,17 +86,19 @@ export default function SoldScreen() {
           </Pressable>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: "rgba(255,255,255,0.6)", letterSpacing: 1.5 }}>
-              {isPaid ? "PAYMENT RECEIVED" : isNoShow ? "NO-SHOW REPORTED" : "ITEM SOLD"}
+              {isPaid ? "PAYMENT RECEIVED" : isNoShow ? "NO-SHOW REPORTED" : isNoShowPending ? "NO-SHOW REPORTED" : "ITEM SOLD"}
             </Text>
           </View>
           <Text style={{ fontSize: 24, fontWeight: "800", color: "#fff" }}>
-            {isPaid ? "Funds in escrow! \uD83D\uDD12" : isNoShow ? "No-show reported" : "Your item sold! \uD83C\uDF89"}
+            {isPaid ? "Funds in escrow! \uD83D\uDD12" : isNoShow ? "No-show reported" : isNoShowPending ? "Waiting for buyer response" : "Your item sold! \uD83C\uDF89"}
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 14, marginTop: 4 }}>
             {isPaid
               ? "Arrange pickup \u2014 funds release when both confirm"
               : isNoShow
               ? "Penalty applied \u2014 5% credited to your account"
+              : isNoShowPending
+              ? "Buyer has 24 hours to dispute this claim"
               : "Waiting for buyer to complete payment"}
           </Text>
         </View>
@@ -194,6 +202,22 @@ export default function SoldScreen() {
               </Text>
               <Text style={{ color: "#C62828", fontSize: 13, lineHeight: 19 }}>
                 5% penalty credited to your account. The buyer has been refunded 90% of their payment.
+              </Text>
+            </View>
+          </View>
+        ) : isNoShowPending ? (
+          <View style={{
+            backgroundColor: "#FFFBEB", borderRadius: 14, padding: 16,
+            borderWidth: 1, borderColor: "#FDE68A",
+            flexDirection: "row", gap: 10, alignItems: "flex-start",
+          }}>
+            <Clock color="#D97706" size={20} style={{ marginTop: 1 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#92400E", fontWeight: "800", fontSize: 14, marginBottom: 4 }}>
+                24-hour dispute window is open
+              </Text>
+              <Text style={{ color: "#92400E", fontSize: 13, lineHeight: 19 }}>
+                {"\u23F3"} If the buyer doesn't dispute, the 10% penalty will be automatically applied.
               </Text>
             </View>
           </View>

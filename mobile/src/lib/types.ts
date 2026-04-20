@@ -22,7 +22,7 @@ export interface Bid {
   placedAt: number;
 }
 
-export type ListingStatus = "live" | "ended" | "paid" | "completed" | "disputed" | "no_show";
+export type ListingStatus = "live" | "ended" | "paid" | "completed" | "disputed" | "no_show" | "no_show_pending";
 
 export interface Listing {
   id: string;

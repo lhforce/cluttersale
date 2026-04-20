@@ -24,7 +24,10 @@ export default function PickupScreen() {
   const { data, isLoading } = useQuery({
     queryKey: ["listing", id],
     queryFn: () => api.get<{ listing: BackendListing }>(`/api/listings/${id}`),
-    refetchInterval: myConfirmed ? 3000 : false, // poll after I confirm, waiting for other party
+    refetchInterval: (data) => {
+      const l = data ? transformListing((data as any).listing) : null;
+      return (myConfirmed || l?.status === "no_show_pending") ? 5000 : false;
+    },
   });
 
   const listing = data ? transformListing(data.listing) : null;
@@ -37,6 +40,24 @@ export default function PickupScreen() {
       queryClient.invalidateQueries({ queryKey: ["listing", id] });
       queryClient.invalidateQueries({ queryKey: ["my-listings"] });
       queryClient.invalidateQueries({ queryKey: ["my-bids"] });
+    },
+  });
+
+  const disputeMutation = useMutation({
+    mutationFn: async () => {
+      const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL!;
+      const r = await fetch(`${baseUrl}/api/listings/${id}/dispute-no-show`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Cookie: authClient.getCookie() },
+      });
+      const json = await r.json() as { data?: { message: string } };
+      if (!json.data) throw new Error("Failed to dispute");
+      return json.data;
+    },
+    onSuccess: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      queryClient.invalidateQueries({ queryKey: ["listing", id] });
     },
   });
 
@@ -64,6 +85,103 @@ export default function PickupScreen() {
   const counterparty = isBuyer
     ? { name: listing.sellerName, label: "Seller", color: COLORS.orange }
     : { name: listing.bids[0]?.bidderName ?? "Buyer", label: "Buyer", color: COLORS.teal };
+
+  const isNoShowPending = listing.status === "no_show_pending";
+
+  if (isNoShowPending) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+        {/* Header — red for buyer, amber for seller */}
+        <LinearGradient
+          colors={isBuyer ? ["#EF4444", "#B91C1C"] : ["#F59E0B", "#D97706"]}
+          style={{ paddingBottom: 20, paddingTop: insets.top + 8 }}
+        >
+          <View style={{ paddingHorizontal: 20 }}>
+            <Pressable onPress={() => router.back()} style={{ marginBottom: 12 }}>
+              <ArrowLeft color="rgba(255,255,255,0.7)" size={22} />
+            </Pressable>
+            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, fontWeight: "700", letterSpacing: 1.5, marginBottom: 2 }}>
+              {isBuyer ? "NO-SHOW REPORTED" : "AWAITING RESPONSE"}
+            </Text>
+            <Text style={{ color: "#fff", fontSize: 22, fontWeight: "800" }}>
+              {isBuyer ? "Seller says you didn't show" : "Waiting for buyer response"}
+            </Text>
+          </View>
+        </LinearGradient>
+
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 120 }}>
+          {/* Item card */}
+          <View style={{ backgroundColor: "#fff", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: COLORS.line, marginBottom: 16 }}>
+            <Text style={{ fontWeight: "800", color: COLORS.ink, fontSize: 16, marginBottom: 8 }}>{listing.title}</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <Text style={{ color: COLORS.inkSoft }}>Escrowed amount</Text>
+              <Text style={{ fontWeight: "800", color: COLORS.teal }}>{formatMoney(winningBid)}</Text>
+            </View>
+          </View>
+
+          {isBuyer ? (
+            <>
+              {/* What happens explanation */}
+              <View style={{ backgroundColor: "#FEF2F2", borderRadius: 14, padding: 16, borderWidth: 1, borderColor: "#FECACA", marginBottom: 16 }}>
+                <Text style={{ fontWeight: "800", color: "#991B1B", fontSize: 15, marginBottom: 8 }}>If you don't dispute:</Text>
+                <View style={{ gap: 6 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={{ color: "#991B1B", fontSize: 14 }}>Penalty (10%)</Text>
+                    <Text style={{ fontWeight: "700", color: "#EF4444" }}>{formatMoney(Math.round(winningBid * 0.10 * 100) / 100)}</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={{ color: "#991B1B", fontSize: 14 }}>Refunded to your card (90%)</Text>
+                    <Text style={{ fontWeight: "700", color: "#16A34A" }}>{formatMoney(Math.round(winningBid * 0.90 * 100) / 100)}</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={{ backgroundColor: "#FFFBEB", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#FDE68A" }}>
+                <Text style={{ color: "#92400E", fontSize: 13, lineHeight: 19 }}>
+                  If you showed up but the seller is lying, tap "I Was There" below. An admin will review the dispute and you won't be penalized if you were present.
+                </Text>
+              </View>
+            </>
+          ) : (
+            <View style={{ backgroundColor: "#FFFBEB", borderRadius: 14, padding: 14, borderWidth: 1, borderColor: "#FDE68A" }}>
+              <Text style={{ color: "#92400E", fontSize: 13, lineHeight: 19 }}>
+                The buyer has 24 hours to dispute your no-show report. If they don't respond, the 10% penalty will be automatically applied and credited to your account.
+              </Text>
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Footer — buyer gets dispute button, seller gets nothing */}
+        {isBuyer ? (
+          <View style={{
+            position: "absolute", bottom: 0, left: 0, right: 0,
+            backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: COLORS.line,
+            padding: 16, paddingBottom: Math.max(insets.bottom, 20), gap: 10,
+          }}>
+            <Pressable
+              testID="dispute-no-show-button"
+              onPress={() => disputeMutation.mutate()}
+              disabled={disputeMutation.isPending}
+            >
+              <LinearGradient
+                colors={["#EF4444", "#B91C1C"]}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={{ height: 56, borderRadius: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+              >
+                {disputeMutation.isPending ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>I Was There — Dispute This</Text>
+                )}
+              </LinearGradient>
+            </Pressable>
+            <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: "center" }}>
+              An admin will review and resolve within 24 hours
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   if (isComplete) {
     return (

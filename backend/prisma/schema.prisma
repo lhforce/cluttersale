@@ -93,6 +93,7 @@ model Listing {
   sellerConfirmed      Boolean  @default(false)
   endingSoonNotified   Boolean  @default(false)
   stripePaymentIntentId String?
+  noShowReportedAt      DateTime?
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]

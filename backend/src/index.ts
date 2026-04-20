@@ -11,6 +11,9 @@ import { sampleRouter } from "./routes/sample";
 import { listingsRouter } from "./routes/listings";
 import { usersRouter } from "./routes/users";
 import { sendPushNotifications } from "./lib/notifications";
+import Stripe from "stripe";
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
 const app = new Hono<{
   Variables: {
@@ -293,6 +296,57 @@ setInterval(async () => {
     }
   } catch (err) {
     console.error("[ending-soon-job]", err);
+  }
+}, 10 * 60 * 1000);
+
+// Background job: auto-apply no-show penalty after 24h dispute window expires
+setInterval(async () => {
+  try {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const expired = await prisma.listing.findMany({
+      where: { status: "no_show_pending", noShowReportedAt: { lte: cutoff } },
+      select: {
+        id: true,
+        title: true,
+        currentBid: true,
+        stripePaymentIntentId: true,
+        sellerId: true,
+        winnerId: true,
+        seller: { select: { pushToken: true } },
+        bids: { orderBy: { amount: "desc" as const }, take: 1, include: { bidder: { select: { id: true, pushToken: true } } } },
+      },
+    });
+
+    for (const listing of expired) {
+      const bid = listing.currentBid ?? 0;
+      const penaltyAmountCents = Math.round(bid * 0.10 * 100);
+      const sellerCredit = Math.round(bid * 0.05 * 100) / 100;
+      const buyerToken = listing.bids[0]?.bidder.pushToken;
+
+      // Partial Stripe capture — captures only the penalty; remainder is automatically refunded
+      if (listing.stripePaymentIntentId) {
+        try {
+          const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+          if (pi.status === "requires_capture") {
+            await stripe.paymentIntents.capture(listing.stripePaymentIntentId, { amount_to_capture: penaltyAmountCents });
+          }
+        } catch (err) {
+          console.error("[no-show-job] stripe capture failed:", err);
+        }
+      }
+
+      await Promise.all([
+        prisma.listing.update({ where: { id: listing.id }, data: { status: "no_show", stripePaymentIntentId: null } }),
+        prisma.user.update({ where: { id: listing.sellerId }, data: { balance: { increment: sellerCredit } } }),
+      ]);
+
+      const notifications: Array<{ token: string; title: string; body: string; data: Record<string, string> }> = [];
+      if (listing.seller.pushToken) notifications.push({ token: listing.seller.pushToken, title: "No-show confirmed", body: `$${sellerCredit.toFixed(2)} penalty credit added to your balance.`, data: { listingId: listing.id, type: "no_show_confirmed" } });
+      if (buyerToken) notifications.push({ token: buyerToken, title: "No-show penalty applied", body: "A 10% no-show penalty was charged. The remaining 90% has been refunded to your card.", data: { listingId: listing.id, type: "no_show_penalty" } });
+      if (notifications.length > 0) await sendPushNotifications(notifications);
+    }
+  } catch (err) {
+    console.error("[no-show-job]", err);
   }
 }, 10 * 60 * 1000);
 

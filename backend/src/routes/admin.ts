@@ -4,6 +4,7 @@ import { auth } from "../auth";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import Stripe from "stripe";
+import { sendPushNotifications } from "../lib/notifications";
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -280,6 +281,62 @@ adminRouter.put(
         seller: { select: { id: true, name: true } },
       },
     });
+
+    // Handle no-show dispute resolution — take Stripe + listing action based on admin decision
+    if (dispute.reason === "no_show" && ["resolved_buyer", "resolved_seller"].includes(body.status)) {
+      const listing = await prisma.listing.findUnique({
+        where: { id: dispute.listingId },
+        select: {
+          id: true,
+          status: true,
+          currentBid: true,
+          stripePaymentIntentId: true,
+          sellerId: true,
+          winnerId: true,
+          seller: { select: { pushToken: true } },
+          bids: { orderBy: { amount: "desc" as const }, take: 1, include: { bidder: { select: { id: true, pushToken: true } } } },
+        },
+      });
+
+      if (listing && listing.status === "no_show_pending") {
+        const bid = listing.currentBid ?? 0;
+        const notifications: Array<{ token: string; title: string; body: string; data: Record<string, string> }> = [];
+        const buyerToken = listing.bids[0]?.bidder.pushToken;
+
+        if (body.status === "resolved_buyer") {
+          // Admin sided with buyer — restore to paid, no penalty
+          await prisma.listing.update({ where: { id: listing.id }, data: { status: "paid", noShowReportedAt: null } });
+          if (listing.seller.pushToken) notifications.push({ token: listing.seller.pushToken, title: "No-show disputed", body: "Admin reviewed the dispute and sided with the buyer. Listing restored to escrow.", data: { listingId: listing.id, type: "admin_resolved" } });
+          if (buyerToken) notifications.push({ token: buyerToken, title: "Dispute resolved in your favor", body: "Admin confirmed you showed up. The escrow is restored.", data: { listingId: listing.id, type: "admin_resolved" } });
+        } else {
+          // Admin sided with seller — apply no-show penalty
+          const penaltyAmountCents = Math.round(bid * 0.10 * 100);
+          const sellerCredit = Math.round(bid * 0.05 * 100) / 100;
+
+          if (listing.stripePaymentIntentId) {
+            try {
+              const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+              if (pi.status === "requires_capture") {
+                await stripe.paymentIntents.capture(listing.stripePaymentIntentId, { amount_to_capture: penaltyAmountCents });
+              }
+            } catch (err) {
+              console.error("[admin-no-show] stripe capture failed:", err);
+            }
+          }
+
+          await Promise.all([
+            prisma.listing.update({ where: { id: listing.id }, data: { status: "no_show", stripePaymentIntentId: null } }),
+            prisma.user.update({ where: { id: listing.sellerId }, data: { balance: { increment: sellerCredit } } }),
+          ]);
+
+          if (listing.seller.pushToken) notifications.push({ token: listing.seller.pushToken, title: "No-show upheld", body: `Admin confirmed the no-show. $${sellerCredit.toFixed(2)} added to your balance.`, data: { listingId: listing.id, type: "admin_resolved" } });
+          if (buyerToken) notifications.push({ token: buyerToken, title: "No-show penalty applied", body: "Admin reviewed and confirmed the no-show. A 10% penalty was charged.", data: { listingId: listing.id, type: "admin_resolved" } });
+        }
+
+        if (notifications.length > 0) await sendPushNotifications(notifications);
+      }
+    }
+
     return c.json({ data: { dispute } });
   }
 );
