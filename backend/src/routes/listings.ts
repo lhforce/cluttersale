@@ -386,4 +386,84 @@ listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
   return c.json({ data: { listing: updated } });
 });
 
+// POST /api/listings/:id/no-show — seller marks buyer as no-show, partial Stripe capture (auth required)
+listingsRouter.post("/:id/no-show", requireAuth, async (c) => {
+  const user = c.get("user")!;
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      sellerId: true,
+      winnerId: true,
+      currentBid: true,
+      stripePaymentIntentId: true,
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
+    },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (user.id !== listing.sellerId) return c.json({ error: { message: "Only the seller can report a no-show", code: "FORBIDDEN" } }, 403);
+  if (listing.status !== "paid") return c.json({ error: { message: "Listing must be in paid state", code: "INVALID_STATUS" } }, 400);
+
+  const penaltyAmountCents = Math.round((listing.currentBid ?? 0) * 0.10 * 100);
+  const sellerCredit = Math.round((listing.currentBid ?? 0) * 0.05 * 100) / 100;
+
+  // Partial Stripe capture — captures only the penalty; remainder is automatically refunded
+  if (listing.stripePaymentIntentId) {
+    try {
+      const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+      if (pi.status === "requires_capture") {
+        await stripe.paymentIntents.capture(listing.stripePaymentIntentId, {
+          amount_to_capture: penaltyAmountCents,
+        });
+      }
+    } catch (err) {
+      console.error("[no-show] failed to partially capture payment:", err);
+    }
+  }
+
+  await prisma.listing.update({
+    where: { id },
+    data: {
+      status: "no_show",
+      stripePaymentIntentId: null,
+      buyerConfirmed: false,
+      sellerConfirmed: false,
+    },
+  });
+
+  await prisma.user.update({
+    where: { id: listing.sellerId },
+    data: { balance: { increment: sellerCredit } },
+  });
+
+  // Notify buyer
+  const buyerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  if (buyerId) {
+    const buyer = await prisma.user.findUnique({
+      where: { id: buyerId },
+      select: { pushToken: true },
+    });
+    if (buyer?.pushToken) {
+      await sendPushNotifications([{
+        token: buyer.pushToken,
+        title: "No-show penalty applied",
+        body: "A 10% penalty was charged for missing your pickup. The remaining 90% has been refunded to your card.",
+        data: { listingId: listing.id, type: "no_show" },
+      }]);
+    }
+  }
+
+  return c.json({
+    data: {
+      sellerCredit,
+      penalty: Math.round((listing.currentBid ?? 0) * 0.10 * 100) / 100,
+    },
+  });
+});
+
 export { listingsRouter };
+

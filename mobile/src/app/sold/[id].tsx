@@ -1,20 +1,30 @@
-import React from "react";
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  ActivityIndicator,
+  Modal,
+} from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ShieldCheck, Clock, MapPin, Package } from "lucide-react-native";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ShieldCheck, Clock, MapPin, Package, AlertTriangle } from "lucide-react-native";
 import { COLORS } from "@/lib/theme";
 import { formatMoney } from "@/lib/format";
 import { api } from "@/lib/api/api";
 import { transformListing } from "@/lib/utils/transform";
 import type { BackendListing } from "@/lib/utils/transform";
+import { authClient } from "@/lib/auth/auth-client";
 
 export default function SoldScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const [showNoShowModal, setShowNoShowModal] = useState<boolean>(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["listing", id],
@@ -23,6 +33,24 @@ export default function SoldScreen() {
   });
 
   const listing = data ? transformListing(data.listing) : null;
+
+  const noShowMutation = useMutation({
+    mutationFn: async () => {
+      const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL!;
+      const r = await fetch(`${baseUrl}/api/listings/${id}/no-show`, {
+        method: "POST",
+        credentials: "include",
+        headers: { Cookie: authClient.getCookie() },
+      });
+      const json = await r.json() as { data?: { sellerCredit: number; penalty: number } };
+      if (!json.data) throw new Error("Failed");
+      return json.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["listing", id] });
+      setShowNoShowModal(false);
+    },
+  });
 
   if (isLoading || !listing) {
     return (
@@ -36,13 +64,14 @@ export default function SoldScreen() {
   const winningBid = listing.currentBid;
   const fee = Math.round(winningBid * 0.1 * 100) / 100;
   const payout = Math.round(winningBid * 0.9 * 100) / 100;
+  const isNoShow = listing.status === "no_show";
   const isPaid = listing.status === "paid" || listing.status === "completed";
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       {/* Header */}
       <LinearGradient
-        colors={isPaid ? [COLORS.teal, COLORS.tealDark] : ["#1A2332", "#0D1F2D"]}
+        colors={isPaid ? [COLORS.teal, COLORS.tealDark] : isNoShow ? ["#B71C1C", "#7F0000"] : ["#1A2332", "#0D1F2D"]}
         style={{ paddingBottom: 24, paddingTop: insets.top + 8 }}
       >
         <View style={{ paddingHorizontal: 20 }}>
@@ -51,15 +80,17 @@ export default function SoldScreen() {
           </Pressable>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: "rgba(255,255,255,0.6)", letterSpacing: 1.5 }}>
-              {isPaid ? "PAYMENT RECEIVED" : "ITEM SOLD"}
+              {isPaid ? "PAYMENT RECEIVED" : isNoShow ? "NO-SHOW REPORTED" : "ITEM SOLD"}
             </Text>
           </View>
           <Text style={{ fontSize: 24, fontWeight: "800", color: "#fff" }}>
-            {isPaid ? "Funds in escrow! \uD83D\uDD12" : "Your item sold! \uD83C\uDF89"}
+            {isPaid ? "Funds in escrow! \uD83D\uDD12" : isNoShow ? "No-show reported" : "Your item sold! \uD83C\uDF89"}
           </Text>
           <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 14, marginTop: 4 }}>
             {isPaid
               ? "Arrange pickup \u2014 funds release when both confirm"
+              : isNoShow
+              ? "Penalty applied \u2014 5% credited to your account"
               : "Waiting for buyer to complete payment"}
           </Text>
         </View>
@@ -150,7 +181,23 @@ export default function SoldScreen() {
         ) : null}
 
         {/* Status-specific info */}
-        {!isPaid ? (
+        {isNoShow ? (
+          <View style={{
+            backgroundColor: "#FFEBEE", borderRadius: 14, padding: 16,
+            borderWidth: 1, borderColor: "#EF9A9A",
+            flexDirection: "row", gap: 10, alignItems: "flex-start",
+          }}>
+            <AlertTriangle color="#C62828" size={20} style={{ marginTop: 1 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#B71C1C", fontWeight: "800", fontSize: 14, marginBottom: 4 }}>
+                No-show reported
+              </Text>
+              <Text style={{ color: "#C62828", fontSize: 13, lineHeight: 19 }}>
+                5% penalty credited to your account. The buyer has been refunded 90% of their payment.
+              </Text>
+            </View>
+          </View>
+        ) : !isPaid ? (
           <View style={{
             backgroundColor: "#FFF8E1", borderRadius: 14, padding: 14,
             flexDirection: "row", gap: 10, borderWidth: 1, borderColor: "#FFE082",
@@ -173,7 +220,7 @@ export default function SoldScreen() {
         )}
       </ScrollView>
 
-      {/* Footer CTA */}
+      {/* Footer CTA — only shown when paid (not no_show) */}
       {isPaid ? (
         <View style={{
           position: "absolute", bottom: 0, left: 0, right: 0,
@@ -198,8 +245,132 @@ export default function SoldScreen() {
               </Text>
             </LinearGradient>
           </Pressable>
+
+          <Pressable onPress={() => setShowNoShowModal(true)} testID="report-no-show-button">
+            <Text style={{ color: COLORS.muted, fontSize: 13, textAlign: "center", marginTop: 12 }}>
+              Buyer didn't show up? Report no-show
+            </Text>
+          </Pressable>
         </View>
       ) : null}
+
+      {/* No-Show Confirmation Modal */}
+      <Modal
+        visible={showNoShowModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowNoShowModal(false)}
+        testID="no-show-modal"
+      >
+        <View style={{
+          flex: 1,
+          backgroundColor: "rgba(0,0,0,0.55)",
+          justifyContent: "flex-end",
+        }}>
+          <View style={{
+            backgroundColor: "#fff",
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            padding: 24,
+            paddingBottom: Math.max(insets.bottom + 8, 32),
+          }}>
+            {/* Drag handle */}
+            <View style={{
+              width: 40, height: 4, borderRadius: 2,
+              backgroundColor: COLORS.line, alignSelf: "center", marginBottom: 20,
+            }} />
+
+            {/* Title */}
+            <View style={{ alignItems: "center", marginBottom: 20 }}>
+              <View style={{
+                width: 56, height: 56, borderRadius: 28,
+                backgroundColor: "#FFEBEE", alignItems: "center", justifyContent: "center",
+                marginBottom: 12,
+              }}>
+                <AlertTriangle color="#C62828" size={26} />
+              </View>
+              <Text style={{ fontSize: 20, fontWeight: "800", color: COLORS.ink, marginBottom: 4 }}>
+                Report No-Show
+              </Text>
+              <Text style={{ fontSize: 14, color: COLORS.muted, textAlign: "center" }}>
+                The buyer didn't show up for pickup
+              </Text>
+            </View>
+
+            {/* Breakdown card */}
+            <View style={{
+              backgroundColor: COLORS.bg, borderRadius: 14,
+              borderWidth: 1, borderColor: COLORS.line,
+              padding: 14, marginBottom: 24, gap: 10,
+            }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13 }}>Total held in escrow</Text>
+                <Text style={{ color: COLORS.ink, fontWeight: "700", fontSize: 13 }}>{formatMoney(winningBid)}</Text>
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ color: COLORS.muted, fontSize: 13 }}>Buyer penalty (10%)</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 13 }}>
+                  {formatMoney(Math.round(winningBid * 0.10 * 100) / 100)}
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ color: COLORS.inkSoft, fontSize: 13 }}>Your share (5%)</Text>
+                <Text style={{ color: COLORS.green, fontWeight: "700", fontSize: 13 }}>
+                  +{formatMoney(Math.round(winningBid * 0.05 * 100) / 100)}
+                </Text>
+              </View>
+              <View style={{
+                borderTopWidth: 1, borderTopColor: COLORS.line,
+                paddingTop: 10, flexDirection: "row", justifyContent: "space-between",
+              }}>
+                <Text style={{ color: COLORS.muted, fontSize: 13 }}>Refunded to buyer (90%)</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 13 }}>
+                  {formatMoney(Math.round(winningBid * 0.90 * 100) / 100)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Buttons */}
+            <View style={{ gap: 10 }}>
+              <Pressable
+                testID="confirm-no-show-button"
+                onPress={() => noShowMutation.mutate()}
+                disabled={noShowMutation.isPending}
+              >
+                <LinearGradient
+                  colors={["#FF6D00", "#C62828"]}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                  style={{
+                    height: 52, borderRadius: 26,
+                    alignItems: "center", justifyContent: "center",
+                  }}
+                >
+                  {noShowMutation.isPending ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>
+                      Confirm No-Show
+                    </Text>
+                  )}
+                </LinearGradient>
+              </Pressable>
+
+              <Pressable
+                testID="cancel-no-show-button"
+                onPress={() => setShowNoShowModal(false)}
+                disabled={noShowMutation.isPending}
+                style={{
+                  height: 52, borderRadius: 26,
+                  borderWidth: 1.5, borderColor: COLORS.line,
+                  alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <Text style={{ color: COLORS.inkSoft, fontSize: 16, fontWeight: "600" }}>Cancel</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
