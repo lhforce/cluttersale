@@ -541,7 +541,7 @@ export default function AdminDashboard() {
               Admin Console
             </Text>
             <Text style={{ fontSize: 12, color: "#4A5568", marginTop: 2 }}>
-              {adminSession?.user?.email ?? ""}
+              {(adminSession?.user?.email as string) ?? null}
             </Text>
           </View>
           <TouchableOpacity
