@@ -154,6 +154,95 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 // Sample route
 app.route("/api/sample", sampleRouter);
 
+// Stripe checkout HTML page — served to mobile WebView
+app.get("/api/stripe/checkout", (c) => {
+  const clientSecret = c.req.query("clientSecret") ?? "";
+  const publishableKey = c.req.query("publishableKey") ?? "";
+  const amount = c.req.query("amount") ?? "0";
+  const title = c.req.query("title") ?? "Payment";
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f9fa; min-height: 100vh; display: flex; flex-direction: column; }
+    .header { background: #fff; padding: 20px 20px 16px; border-bottom: 1px solid #e9ecef; }
+    .header h2 { font-size: 18px; font-weight: 700; color: #1a1a2e; }
+    .header p { font-size: 13px; color: #6c757d; margin-top: 4px; }
+    .amount { font-size: 28px; font-weight: 800; color: #00b4a0; margin-top: 6px; }
+    .content { padding: 20px; flex: 1; }
+    #payment-element { background: #fff; border-radius: 12px; padding: 16px; border: 1px solid #e9ecef; }
+    #error-message { color: #dc3545; font-size: 13px; margin-top: 12px; padding: 10px 14px; background: #fff5f5; border-radius: 8px; display: none; }
+    .pay-btn { display: block; width: 100%; margin-top: 20px; padding: 16px; background: linear-gradient(135deg, #ff6b35, #e55a00); color: #fff; font-size: 17px; font-weight: 800; border: none; border-radius: 28px; cursor: pointer; }
+    .pay-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .secure { text-align: center; font-size: 11px; color: #adb5bd; margin-top: 12px; }
+    .success { display: none; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: 40px; text-align: center; }
+    .success h2 { font-size: 24px; font-weight: 800; color: #00b4a0; margin-top: 16px; }
+    .success p { color: #6c757d; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div id="main">
+    <div class="header">
+      <h2>Complete your payment</h2>
+      <p>${title.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>
+      <div class="amount">$${parseFloat(amount).toFixed(2)}</div>
+    </div>
+    <div class="content">
+      <div id="payment-element"></div>
+      <div id="error-message"></div>
+      <button class="pay-btn" id="pay-button">Pay $${parseFloat(amount).toFixed(2)}</button>
+      <p class="secure">🔒 Secured by Stripe</p>
+    </div>
+  </div>
+  <div class="success" id="success-view">
+    <div style="font-size:64px">✅</div>
+    <h2>Payment confirmed!</h2>
+    <p>Chat with the seller to arrange pickup.</p>
+  </div>
+  <script>
+    const stripe = Stripe(${JSON.stringify(publishableKey)});
+    const elements = stripe.elements({ clientSecret: ${JSON.stringify(clientSecret)}, appearance: { theme: 'stripe', variables: { colorPrimary: '#00b4a0', borderRadius: '10px' } } });
+    const paymentElement = elements.create('payment');
+    paymentElement.mount('#payment-element');
+
+    const btn = document.getElementById('pay-button');
+    const errEl = document.getElementById('error-message');
+
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Processing\u2026';
+      errEl.style.display = 'none';
+
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        redirect: 'if_required',
+        confirmParams: { return_url: window.location.href }
+      });
+
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Pay $${parseFloat(amount).toFixed(2)}';
+      } else if (paymentIntent && paymentIntent.status === 'succeeded') {
+        document.getElementById('main').style.display = 'none';
+        document.getElementById('success-view').style.display = 'flex';
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({ success: true, paymentIntentId: paymentIntent.id }));
+        }
+      }
+    });
+  </script>
+</body>
+</html>`;
+
+  return c.html(html);
+});
+
 // 404 handler
 app.notFound((c) => c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404));
 

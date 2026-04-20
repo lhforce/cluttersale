@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   CheckCircle2,
 } from "lucide-react-native";
+import { WebView } from "react-native-webview";
 import { COLORS } from "@/lib/theme";
 import { useClutterStore } from "@/lib/state/clutter-store";
 import { formatMoney } from "@/lib/format";
@@ -19,9 +20,13 @@ export default function PaySheet() {
   const router = useRouter();
   const listings = useClutterStore((s) => s.listings);
   const markWinnerPaid = useClutterStore((s) => s.markWinnerPaid);
-  const [processing, setProcessing] = useState(false);
-  const [done, setDone] = useState(false);
+  const [processing, setProcessing] = useState<boolean>(false);
+  const [done, setDone] = useState<boolean>(false);
   const [method, setMethod] = useState<"card" | "apple">("card");
+  const [showWebView, setShowWebView] = useState<boolean>(false);
+  const [initiating, setInitiating] = useState<boolean>(false);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const webViewRef = useRef(null);
 
   const listing = listings.find((l) => l.id === id);
   if (!listing) return null;
@@ -32,13 +37,50 @@ export default function PaySheet() {
 
   const pay = async () => {
     Haptics.selectionAsync();
+    setInitiating(true);
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL!;
+      const res = await fetch(`${baseUrl}/api/listings/${id}/pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err?.error?.message ?? "Failed to initiate payment");
+      }
+      const json = await res.json();
+      const { clientSecret, publishableKey, amount: amt, title: t } = json.data;
+      const url = `${baseUrl}/api/stripe/checkout?clientSecret=${encodeURIComponent(clientSecret)}&publishableKey=${encodeURIComponent(publishableKey)}&amount=${encodeURIComponent(amt)}&title=${encodeURIComponent(t ?? listing.title)}`;
+      setCheckoutUrl(url);
+      setShowWebView(true);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Payment failed";
+      console.error("Pay error:", message);
+    } finally {
+      setInitiating(false);
+    }
+  };
+
+  const handlePaymentSuccess = async () => {
+    setShowWebView(false);
     setProcessing(true);
-    await new Promise((r) => setTimeout(r, 1800));
-    markWinnerPaid(listing.id);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setProcessing(false);
-    setDone(true);
-    setTimeout(() => router.back(), 1800);
+    try {
+      const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL!;
+      await fetch(`${baseUrl}/api/listings/${id}/pay/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      markWinnerPaid(listing.id);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setDone(true);
+      setTimeout(() => router.back(), 2000);
+    } catch (err) {
+      console.error("Confirm error:", err);
+    } finally {
+      setProcessing(false);
+    }
   };
 
   if (done) {
@@ -53,6 +95,39 @@ export default function PaySheet() {
         <Text style={{ color: COLORS.muted, marginTop: 6 }}>
           Chat with the seller to arrange pickup.
         </Text>
+      </View>
+    );
+  }
+
+  if (showWebView) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+        <SafeAreaView edges={["top"]} style={{ backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: COLORS.line }}>
+          <View style={{ flexDirection: "row", alignItems: "center", padding: 12, gap: 12 }}>
+            <Pressable onPress={() => setShowWebView(false)} style={{ padding: 8 }}>
+              <Text style={{ color: COLORS.teal, fontSize: 16, fontWeight: "600" }}>← Back</Text>
+            </Pressable>
+            <Text style={{ flex: 1, fontWeight: "700", color: COLORS.ink, fontSize: 16 }}>Secure Payment</Text>
+            <Lock color={COLORS.green} size={18} />
+          </View>
+        </SafeAreaView>
+        <WebView
+          ref={webViewRef}
+          testID="stripe-webview"
+          source={{ uri: checkoutUrl! }}
+          style={{ flex: 1 }}
+          onMessage={(event) => {
+            try {
+              const data = JSON.parse(event.nativeEvent.data);
+              if (data.success) {
+                handlePaymentSuccess();
+              }
+            } catch {}
+          }}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          startInLoadingState={true}
+        />
       </View>
     );
   }
@@ -211,7 +286,7 @@ export default function PaySheet() {
           paddingBottom: 36,
         }}
       >
-        <Pressable testID="confirm-payment" onPress={pay} disabled={processing}>
+        <Pressable testID="confirm-payment" onPress={pay} disabled={processing || initiating}>
           <LinearGradient
             colors={[COLORS.orange, "#E55A00"]}
             start={{ x: 0, y: 0 }}
@@ -227,7 +302,7 @@ export default function PaySheet() {
           >
             <CreditCard color="#fff" size={20} />
             <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>
-              {processing ? "Processing…" : `Pay ${formatMoney(total)}`}
+              {initiating ? "Setting up payment…" : processing ? "Confirming…" : `Pay ${formatMoney(total)}`}
             </Text>
           </LinearGradient>
         </Pressable>

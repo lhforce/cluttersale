@@ -17,6 +17,9 @@ const envSchema = z.object({
   // Admin credentials
   ADMIN_EMAIL: z.string().email().default("admin@clutter.sale"),
   ADMIN_PASSWORD: z.string().min(8).default("Admin1234!"),
+  // Stripe
+  STRIPE_SECRET_KEY: z.string().min(1, "STRIPE_SECRET_KEY is required"),
+  STRIPE_PUBLISHABLE_KEY: z.string().min(1, "STRIPE_PUBLISHABLE_KEY is required"),
 });
 
 /**

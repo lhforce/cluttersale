@@ -92,6 +92,7 @@ model Listing {
   buyerConfirmed       Boolean  @default(false)
   sellerConfirmed      Boolean  @default(false)
   endingSoonNotified   Boolean  @default(false)
+  stripePaymentIntentId String?
   seller        User      @relation(fields: [sellerId], references: [id])
   bids          Bid[]
   disputes      Dispute[]

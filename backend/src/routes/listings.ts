@@ -5,11 +5,14 @@ import { auth } from "../auth";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { sendPushNotifications } from "../lib/notifications";
+import Stripe from "stripe";
 
 type Variables = {
   user: typeof auth.$Infer.Session.user | null;
   session: typeof auth.$Infer.Session.session | null;
 };
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
 const listingsRouter = new Hono<{ Variables: Variables }>();
 
@@ -200,7 +203,7 @@ listingsRouter.post(
   }
 );
 
-// POST /api/listings/:id/pay — winner pays (auth required)
+// POST /api/listings/:id/pay — create Stripe PaymentIntent (auth required)
 listingsRouter.post("/:id/pay", requireAuth, async (c) => {
   const user = c.get("user")!;
   const { id } = c.req.param();
@@ -209,8 +212,10 @@ listingsRouter.post("/:id/pay", requireAuth, async (c) => {
     where: { id },
     select: {
       id: true,
+      title: true,
       status: true,
       winnerId: true,
+      currentBid: true,
       bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
     },
   });
@@ -220,6 +225,64 @@ listingsRouter.post("/:id/pay", requireAuth, async (c) => {
 
   const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
   if (winnerId !== user.id) return c.json({ error: { message: "Only the winner can pay", code: "FORBIDDEN" } }, 403);
+
+  const subtotal = listing.currentBid ?? 0;
+  const fee = Math.round(subtotal * 0.1 * 100) / 100;
+  const total = Math.round((subtotal + fee) * 100); // in cents
+
+  const paymentIntent = await stripe.paymentIntents.create({
+    amount: total,
+    currency: "usd",
+    metadata: { listingId: String(id), userId: String(user.id) },
+    description: `Clutter.sale: ${listing.title}`,
+  });
+
+  await prisma.listing.update({
+    where: { id },
+    data: { stripePaymentIntentId: paymentIntent.id },
+  });
+
+  return c.json({
+    data: {
+      clientSecret: paymentIntent.client_secret,
+      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
+      amount: (total / 100).toFixed(2),
+      title: listing.title,
+    },
+  });
+});
+
+// POST /api/listings/:id/pay/confirm — verify Stripe payment and mark as paid (auth required)
+listingsRouter.post("/:id/pay/confirm", requireAuth, async (c) => {
+  const user = c.get("user")!;
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      winnerId: true,
+      stripePaymentIntentId: true,
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
+    },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "ended") return c.json({ error: { message: "Listing is not in ended state", code: "INVALID_STATUS" } }, 400);
+
+  const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  if (winnerId !== user.id) return c.json({ error: { message: "Only the winner can confirm payment", code: "FORBIDDEN" } }, 403);
+
+  if (!listing.stripePaymentIntentId) {
+    return c.json({ error: { message: "No payment initiated", code: "NO_PAYMENT" } }, 400);
+  }
+
+  // Verify with Stripe
+  const paymentIntent = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+  if (paymentIntent.status !== "succeeded") {
+    return c.json({ error: { message: "Payment not completed", code: "PAYMENT_INCOMPLETE" } }, 400);
+  }
 
   const updated = await prisma.listing.update({
     where: { id },
