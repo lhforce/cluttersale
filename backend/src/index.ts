@@ -2,6 +2,7 @@ import "@vibecodeapp/proxy"; // DO NOT REMOVE OTHERWISE VIBECODE PROXY WILL NOT 
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { rateLimiter } from "hono-rate-limiter";
 import { auth } from "./auth";
 import { adminRouter } from "./routes/admin";
 import { adminSetupRouter } from "./routes/admin-setup";
@@ -37,6 +38,40 @@ app.use(
     allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     exposeHeaders: ["Content-Length", "Set-Cookie"],
     credentials: true,
+  })
+);
+
+// Strict rate limit for auth endpoints: 10 requests per minute per IP
+app.use(
+  "/api/auth/*",
+  rateLimiter({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-6",
+    keyGenerator: (c) => c.req.header("x-forwarded-for") ?? c.req.header("x-real-ip") ?? "unknown",
+  })
+);
+
+// Moderate rate limit for write operations: 30 per minute per IP
+app.use(
+  "/api/*",
+  rateLimiter({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: "draft-6",
+    keyGenerator: (c) => c.req.header("x-forwarded-for") ?? c.req.header("x-real-ip") ?? "unknown",
+    skip: (c) => c.req.method === "GET",
+  })
+);
+
+// General rate limit for all requests: 200 per minute per IP
+app.use(
+  "*",
+  rateLimiter({
+    windowMs: 60 * 1000,
+    limit: 200,
+    standardHeaders: "draft-6",
+    keyGenerator: (c) => c.req.header("x-forwarded-for") ?? c.req.header("x-real-ip") ?? "unknown",
   })
 );
 
