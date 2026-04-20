@@ -10,6 +10,7 @@ import {
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import {
@@ -123,10 +124,16 @@ export default function PostScreen() {
   const startUpload = (asset: ImagePicker.ImagePickerAsset) => {
     const previewUri = asset.uri;
     const filename = asset.fileName ?? `photo-${Date.now()}.jpg`;
-    const mimeType = asset.mimeType ?? "image/jpeg";
     const entry: PhotoEntry = { previewUri, cdnUrl: null, failed: false };
     setPhotos((prev) => [...prev, entry].slice(0, 5));
-    uploadFile(previewUri, filename, mimeType)
+    ImageManipulator.manipulateAsync(
+      previewUri,
+      [{ resize: { width: 1200 } }],
+      { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+    )
+      .then((compressed) =>
+        uploadFile(compressed.uri, filename, "image/jpeg")
+      )
       .then((result) => {
         setPhotos((prev) =>
           prev.map((p) =>

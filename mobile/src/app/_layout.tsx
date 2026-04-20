@@ -8,10 +8,24 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { OfflineBanner } from "../components/OfflineBanner";
+import * as Notifications from "expo-notifications";
+import * as Device from "expo-device";
+import Constants from "expo-constants";
+import { authClient } from "../lib/auth/auth-client";
 
 export const unstable_settings = {
   initialRouteName: "(tabs)",
 };
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -27,6 +41,32 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+async function registerPushToken() {
+  if (!Device.isDevice) return;
+  const { status: existing } = await Notifications.getPermissionsAsync();
+  const { status } = existing === "granted"
+    ? { status: existing }
+    : await Notifications.requestPermissionsAsync();
+  if (status !== "granted") return;
+
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+  if (!projectId) return;
+
+  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+  const baseUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+  if (!token || !baseUrl) return;
+
+  const session = await authClient.getSession();
+  if (!session?.data?.session) return;
+
+  await fetch(`${baseUrl}/api/users/push-token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ token }),
+  });
+}
 
 function RootLayoutNav() {
   return (
@@ -79,6 +119,7 @@ function RootLayoutNav() {
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
+    registerPushToken().catch(console.error);
   }, []);
 
   return (
