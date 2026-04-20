@@ -108,6 +108,10 @@ function RootLayoutNav() {
         }}
       />
       <Stack.Screen
+        name="sold/[id]"
+        options={{ presentation: "card", animation: "slide_from_right" }}
+      />
+      <Stack.Screen
         name="settings"
         options={{ presentation: "card", animation: "slide_from_right" }}
       />

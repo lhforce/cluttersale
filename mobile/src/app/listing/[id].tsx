@@ -768,6 +768,32 @@ export default function ListingDetail() {
         </View>
       ) : null}
 
+      {isMe && (listing.status === "ended" || listing.status === "paid") ? (
+        <View style={{
+          position: "absolute", bottom: 0, left: 0, right: 0,
+          backgroundColor: "#fff", borderTopWidth: 1, borderTopColor: COLORS.line,
+          padding: 16, paddingBottom: Math.max(insets.bottom, 16),
+        }}>
+          <Pressable
+            testID="seller-sold-button"
+            onPress={() => router.push(`/sold/${id}` as any)}
+          >
+            <LinearGradient
+              colors={listing.status === "paid" ? [COLORS.teal, COLORS.tealDark] : [COLORS.orange, "#E55A00"]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={{
+                height: 56, borderRadius: 28,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+              }}
+            >
+              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>
+                {listing.status === "paid" ? "\uD83D\uDD12 Funds in escrow \u2014 Confirm pickup" : "\uD83C\uDF89 Item Sold \u2014 View details"}
+              </Text>
+            </LinearGradient>
+          </Pressable>
+        </View>
+      ) : null}
+
       {isMe && listing.status === "live" ? (
         <View
           style={{

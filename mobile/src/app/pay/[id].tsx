@@ -75,7 +75,6 @@ export default function PaySheet() {
       markWinnerPaid(listing.id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setDone(true);
-      setTimeout(() => router.back(), 2000);
     } catch (err) {
       console.error("Confirm error:", err);
     } finally {
@@ -85,16 +84,86 @@ export default function PaySheet() {
 
   if (done) {
     return (
-      <View
-        style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.bg }}
-      >
-        <Text style={{ fontSize: 64 }}>✅</Text>
-        <Text style={{ fontSize: 22, fontWeight: "800", color: COLORS.green, marginTop: 10 }}>
-          Payment confirmed!
-        </Text>
-        <Text style={{ color: COLORS.muted, marginTop: 6 }}>
-          Chat with the seller to arrange pickup.
-        </Text>
+      <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+        <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={{ flex: 1, padding: 28 }}>
+            {/* Success animation area */}
+            <View style={{ alignItems: "center", paddingTop: 32, marginBottom: 32 }}>
+              <View style={{
+                width: 100, height: 100, borderRadius: 50,
+                backgroundColor: "#E8F5E9", alignItems: "center", justifyContent: "center", marginBottom: 16,
+              }}>
+                <Text style={{ fontSize: 52 }}>{"\u2705"}</Text>
+              </View>
+              <Text style={{ fontSize: 24, fontWeight: "800", color: COLORS.ink, textAlign: "center" }}>
+                Payment authorized!
+              </Text>
+              <Text style={{ color: COLORS.muted, marginTop: 8, fontSize: 15, textAlign: "center", lineHeight: 22 }}>
+                {formatMoney(total)} is held securely in escrow.{"\n"}You won't be charged until pickup is confirmed.
+              </Text>
+            </View>
+
+            {/* Escrow badge */}
+            <View style={{
+              backgroundColor: COLORS.tealLight, borderRadius: 14, padding: 14,
+              flexDirection: "row", gap: 10, marginBottom: 28,
+              borderWidth: 1, borderColor: COLORS.teal + "40",
+            }}>
+              <ShieldCheck color={COLORS.tealDark} size={18} />
+              <Text style={{ color: COLORS.tealDark, fontSize: 13, flex: 1, lineHeight: 19, fontWeight: "600" }}>
+                Funds release only when both you and the seller confirm the item has been handed over.
+              </Text>
+            </View>
+
+            {/* Next steps */}
+            <Text style={{ fontWeight: "800", color: COLORS.ink, fontSize: 15, marginBottom: 14 }}>
+              What happens next
+            </Text>
+            {[
+              { num: "1", title: "Contact the seller", sub: "Use chat to agree on a pickup time and location." },
+              { num: "2", title: "Meet & inspect", sub: "Check the item matches the photos and description." },
+              { num: "3", title: "Both confirm pickup", sub: "Tap confirm \u2014 funds release instantly to the seller." },
+            ].map((step) => (
+              <View key={step.num} style={{ flexDirection: "row", gap: 12, marginBottom: 16, alignItems: "flex-start" }}>
+                <View style={{
+                  width: 32, height: 32, borderRadius: 16,
+                  backgroundColor: COLORS.tealLight, alignItems: "center", justifyContent: "center",
+                }}>
+                  <Text style={{ color: COLORS.tealDark, fontWeight: "800", fontSize: 15 }}>{step.num}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontWeight: "700", color: COLORS.ink, fontSize: 14 }}>{step.title}</Text>
+                  <Text style={{ color: COLORS.muted, fontSize: 13, marginTop: 2 }}>{step.sub}</Text>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* Footer CTA */}
+          <View style={{ padding: 20, paddingBottom: 28 }}>
+            <Pressable
+              testID="go-to-pickup-button"
+              onPress={() => {
+                router.back(); // dismiss pay sheet
+                router.push(`/pickup/${id}` as any);
+              }}
+            >
+              <LinearGradient
+                colors={[COLORS.teal, COLORS.tealDark]}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={{
+                  height: 56, borderRadius: 28,
+                  alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800" }}>Arrange Pickup {"\u2192"}</Text>
+              </LinearGradient>
+            </Pressable>
+            <Pressable onPress={() => router.back()} style={{ marginTop: 14, alignItems: "center" }}>
+              <Text style={{ color: COLORS.muted, fontSize: 14 }}>Back to listing</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
       </View>
     );
   }
