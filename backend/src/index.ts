@@ -152,6 +152,19 @@ app.get("/health", (c) => c.json({ status: "ok" }));
 // Sample route
 app.route("/api/sample", sampleRouter);
 
+// 404 handler
+app.notFound((c) => c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404));
+
+// Global error handler — catches any unhandled exception from routes
+app.onError((err, c) => {
+  console.error(`[ERROR] ${c.req.method} ${c.req.path}`, err);
+  const status = (err as { status?: number }).status;
+  if (status && status >= 400 && status < 500) {
+    return c.json({ error: { message: err.message, code: "CLIENT_ERROR" } }, status as 400);
+  }
+  return c.json({ error: { message: "Internal server error", code: "INTERNAL_ERROR" } }, 500);
+});
+
 const port = Number(process.env.PORT) || 3000;
 
 export default {
