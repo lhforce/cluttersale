@@ -6,12 +6,6 @@ set -o pipefail
 # Load shared environment setup
 source "$(dirname "$0")/env.sh"
 
-# Backup the database before proceeding.
-if [[ "${ENVIRONMENT}" == "production" ]] && [[ -f "${DATABASE_FILE}" ]]; then
-  DATABASE_BACKUP_FILE="${DATABASE_FILE}-$(date +%s)"
-  echo "VACUUM INTO '${DATABASE_BACKUP_FILE}'" | sqlite3 "${DATABASE_FILE}"
-fi
-
 # Install dependencies
 echo "Installing dependencies..."
 bun install
@@ -21,7 +15,7 @@ if [ -f "prisma/schema.prisma" ]; then
   echo "Generating Prisma client..."
   bunx prisma generate
   echo "Pushing schema to database..."
-  bunx prisma db push --accept-data-loss
+  bunx prisma db push --accept-data-loss || echo "Warning: prisma db push failed, continuing..."
 
   # Enable DB viewer (idempotent, safe to call multiple times)
   if [ -n "${VIBECODE_PROJECT_ID:-}" ]; then
