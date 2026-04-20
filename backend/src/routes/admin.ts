@@ -3,6 +3,9 @@ import { prisma } from "../prisma";
 import { auth } from "../auth";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import Stripe from "stripe";
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
 type Variables = {
   user: typeof auth.$Infer.Session.user | null;
@@ -280,5 +283,120 @@ adminRouter.put(
     return c.json({ data: { dispute } });
   }
 );
+
+// Escrow management
+adminRouter.get("/escrow", async (c) => {
+  const listings = await prisma.listing.findMany({
+    where: { status: "paid", stripePaymentIntentId: { not: null } },
+    orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      currentBid: true,
+      stripePaymentIntentId: true,
+      buyerConfirmed: true,
+      sellerConfirmed: true,
+      winnerId: true,
+      updatedAt: true,
+      seller: { select: { id: true, name: true, email: true } },
+      bids: {
+        orderBy: { amount: "desc" as const },
+        take: 1,
+        include: { bidder: { select: { id: true, name: true, email: true } } },
+      },
+    },
+  });
+
+  return c.json({ data: { listings } });
+});
+
+adminRouter.post("/escrow/:id/release-to-buyer", async (c) => {
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: { id: true, status: true, stripePaymentIntentId: true },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "paid") return c.json({ error: { message: "Listing is not in escrow", code: "INVALID_STATUS" } }, 400);
+  if (!listing.stripePaymentIntentId) return c.json({ error: { message: "No payment to release", code: "NO_PAYMENT" } }, 400);
+
+  try {
+    const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+    if (pi.status === "requires_capture") {
+      await stripe.paymentIntents.cancel(listing.stripePaymentIntentId);
+    }
+  } catch (err) {
+    console.error("[admin-escrow] stripe cancel failed:", err);
+    return c.json({ error: { message: "Failed to cancel Stripe payment", code: "STRIPE_ERROR" } }, 500);
+  }
+
+  const updated = await prisma.listing.update({
+    where: { id },
+    data: {
+      status: "ended",
+      buyerConfirmed: false,
+      sellerConfirmed: false,
+      stripePaymentIntentId: null,
+    },
+    select: { id: true, status: true, title: true },
+  });
+
+  return c.json({ data: { listing: updated } });
+});
+
+adminRouter.post("/escrow/:id/release-to-seller", async (c) => {
+  const { id } = c.req.param();
+
+  const listing = await prisma.listing.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      status: true,
+      stripePaymentIntentId: true,
+      sellerId: true,
+      winnerId: true,
+      currentBid: true,
+      bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
+    },
+  });
+
+  if (!listing) return c.json({ error: { message: "Not found", code: "NOT_FOUND" } }, 404);
+  if (listing.status !== "paid") return c.json({ error: { message: "Listing is not in escrow", code: "INVALID_STATUS" } }, 400);
+  if (!listing.stripePaymentIntentId) return c.json({ error: { message: "No payment to release", code: "NO_PAYMENT" } }, 400);
+
+  try {
+    const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+    if (pi.status === "requires_capture") {
+      await stripe.paymentIntents.capture(listing.stripePaymentIntentId);
+    } else if (pi.status !== "succeeded") {
+      return c.json({ error: { message: "Payment cannot be captured", code: "STRIPE_ERROR" } }, 400);
+    }
+  } catch (err) {
+    console.error("[admin-escrow] stripe capture failed:", err);
+    return c.json({ error: { message: "Failed to capture Stripe payment", code: "STRIPE_ERROR" } }, 500);
+  }
+
+  const winnerId = listing.winnerId ?? listing.bids[0]?.bidderId;
+  const payout = Math.round((listing.currentBid ?? 0) * 0.9 * 100) / 100;
+
+  const [updated] = await Promise.all([
+    prisma.listing.update({
+      where: { id },
+      data: { status: "completed", buyerConfirmed: true, sellerConfirmed: true },
+      select: { id: true, status: true, title: true },
+    }),
+    prisma.user.update({
+      where: { id: listing.sellerId },
+      data: { balance: { increment: payout }, completedDeals: { increment: 1 } },
+    }),
+    winnerId
+      ? prisma.user.update({ where: { id: winnerId }, data: { completedDeals: { increment: 1 } } })
+      : Promise.resolve(),
+  ]);
+
+  return c.json({ data: { listing: updated, payout } });
+});
 
 export { adminRouter };

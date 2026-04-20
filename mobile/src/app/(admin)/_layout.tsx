@@ -3,7 +3,7 @@ import { Tabs } from "expo-router";
 import { router } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 import { useAdminSession } from "@/lib/auth/use-admin-session";
-import { LayoutDashboard, Users, Tag, AlertTriangle } from "lucide-react-native";
+import { LayoutDashboard, Users, Tag, AlertTriangle, ShieldCheck } from "lucide-react-native";
 
 export default function AdminLayout() {
   const { data: session, isLoading } = useAdminSession();
@@ -76,6 +76,13 @@ export default function AdminLayout() {
           tabBarIcon: ({ color, size }) => (
             <AlertTriangle color={color} size={size} />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="escrow"
+        options={{
+          title: "Escrow",
+          tabBarIcon: ({ color, size }) => <ShieldCheck color={color} size={size} />,
         }}
       />
     </Tabs>
