@@ -34,7 +34,7 @@ app.use(
         "vibecode.dev",
       ];
       if (allowed.some((p) => origin.includes(p))) return origin;
-      return origin;
+      return null;
     },
     allowHeaders: ["Content-Type", "Authorization", "Cookie"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
