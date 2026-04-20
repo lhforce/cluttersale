@@ -194,14 +194,14 @@ app.get("/api/stripe/checkout", (c) => {
     <div class="content">
       <div id="payment-element"></div>
       <div id="error-message"></div>
-      <button class="pay-btn" id="pay-button">Pay $${parseFloat(amount).toFixed(2)}</button>
-      <p class="secure">🔒 Secured by Stripe</p>
+      <button class="pay-btn" id="pay-button">Authorize $${parseFloat(amount).toFixed(2)}</button>
+      <p class="secure">🔒 Secured by Stripe · Card held in escrow until pickup confirmed</p>
     </div>
   </div>
   <div class="success" id="success-view">
     <div style="font-size:64px">✅</div>
-    <h2>Payment confirmed!</h2>
-    <p>Chat with the seller to arrange pickup.</p>
+    <h2>Payment authorized!</h2>
+    <p>Your card is held in escrow. You'll only be charged when pickup is confirmed.</p>
   </div>
   <script>
     const stripe = Stripe(${JSON.stringify(publishableKey)});
@@ -214,7 +214,7 @@ app.get("/api/stripe/checkout", (c) => {
 
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      btn.textContent = 'Processing\u2026';
+      btn.textContent = 'Authorizing\u2026';
       errEl.style.display = 'none';
 
       const { error, paymentIntent } = await stripe.confirmPayment({
@@ -227,8 +227,8 @@ app.get("/api/stripe/checkout", (c) => {
         errEl.textContent = error.message;
         errEl.style.display = 'block';
         btn.disabled = false;
-        btn.textContent = 'Pay $${parseFloat(amount).toFixed(2)}';
-      } else if (paymentIntent && paymentIntent.status === 'succeeded') {
+        btn.textContent = 'Authorize $${parseFloat(amount).toFixed(2)}';
+      } else if (paymentIntent && (paymentIntent.status === 'requires_capture' || paymentIntent.status === 'succeeded')) {
         document.getElementById('main').style.display = 'none';
         document.getElementById('success-view').style.display = 'flex';
         if (window.ReactNativeWebView) {

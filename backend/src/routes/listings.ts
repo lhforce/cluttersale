@@ -233,6 +233,7 @@ listingsRouter.post("/:id/pay", requireAuth, async (c) => {
   const paymentIntent = await stripe.paymentIntents.create({
     amount: total,
     currency: "usd",
+    capture_method: "manual", // authorize now, capture only when pickup is confirmed (escrow)
     metadata: { listingId: String(id), userId: String(user.id) },
     description: `Clutter.sale: ${listing.title}`,
   });
@@ -278,10 +279,10 @@ listingsRouter.post("/:id/pay/confirm", requireAuth, async (c) => {
     return c.json({ error: { message: "No payment initiated", code: "NO_PAYMENT" } }, 400);
   }
 
-  // Verify with Stripe
+  // Verify with Stripe — manual capture means status is "requires_capture" (authorized, not yet charged)
   const paymentIntent = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
-  if (paymentIntent.status !== "succeeded") {
-    return c.json({ error: { message: "Payment not completed", code: "PAYMENT_INCOMPLETE" } }, 400);
+  if (paymentIntent.status !== "requires_capture" && paymentIntent.status !== "succeeded") {
+    return c.json({ error: { message: "Payment authorization not completed", code: "PAYMENT_INCOMPLETE" } }, 400);
   }
 
   const updated = await prisma.listing.update({
@@ -311,6 +312,7 @@ listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
       buyerConfirmed: true,
       sellerConfirmed: true,
       currentBid: true,
+      stripePaymentIntentId: true,
       bids: { orderBy: { amount: "desc" as const }, take: 1, select: { bidderId: true } },
     },
   });
@@ -340,8 +342,20 @@ listingsRouter.post("/:id/confirm", requireAuth, async (c) => {
     },
   });
 
-  // Release payout when both confirm
+  // Capture the escrowed payment and release payout when both confirm
   if (bothConfirmed) {
+    // Capture the Stripe authorization — this is when the buyer's card is actually charged
+    if (listing.stripePaymentIntentId) {
+      try {
+        const pi = await stripe.paymentIntents.retrieve(listing.stripePaymentIntentId);
+        if (pi.status === "requires_capture") {
+          await stripe.paymentIntents.capture(listing.stripePaymentIntentId);
+        }
+      } catch (err) {
+        console.error("[escrow] failed to capture payment:", err);
+      }
+    }
+
     const payout = Math.round((listing.currentBid ?? 0) * 0.9 * 100) / 100;
     await Promise.all([
       prisma.user.update({ where: { id: listing.sellerId }, data: { balance: { increment: payout }, completedDeals: { increment: 1 } } }),
