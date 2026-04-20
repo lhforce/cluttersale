@@ -25,7 +25,7 @@ export const auth = betterAuth({
   plugins: [expo()],
   advanced: {
     trustedProxyHeaders: true,
-    disableCSRFCheck: true,
+
     defaultCookieAttributes: {
       sameSite: "none",
       secure: true,
