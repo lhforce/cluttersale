@@ -10,7 +10,8 @@ const envSchema = z.object({
   NODE_ENV: z.string().optional(),
   BACKEND_URL: z.string().optional().default("http://localhost:3000"),
   // Database
-  DATABASE_URL: z.string().default("postgresql://postgres:%qx%K!QUrBuVpDr%8FN9CZ@db.dumwejtapbuhsgzvigrx.supabase.co:5432/postgres"),
+  DATABASE_URL: z.string().default("prisma+postgres://accelerate.prisma-data.net/?api_key=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqd3RfaWQiOjEsInNlY3VyZV9rZXkiOiJza18xLTVQYkc0eHAyRkhYbnJGLU1uVDQiLCJhcGlfa2V5IjoiMDFLUE00OTBURkZQTkpHSzEyTUc0WFJCTkMiLCJ0ZW5hbnRfaWQiOiJkNGY3ZTMwMjk4ZjNhZmRjMTY5MWIxNjM5NmZjNjM2NmEzNmFkYTMzMDY3MzI0NjU3NDQ2MGM5MGY3N2I4YjI5IiwiaW50ZXJuYWxfc2VjcmV0IjoiMDVjN2YzZjItYzhiYi00MjdkLWI1ZTMtMjMxZmYxMWRkYzg2In0.riQdNq6JwVnGxxezFBQq3z_ojtxSaa63Vval8C6Qo78"),
+  DIRECT_URL: z.string().optional(),
   // Better Auth
   BETTER_AUTH_SECRET: z.string().min(1, "BETTER_AUTH_SECRET is required"),
   // Admin credentials

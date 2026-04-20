@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 import { env } from "./env";
 
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "sqlite" }),
+  database: prismaAdapter(prisma as any, { provider: "postgresql" }),
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BACKEND_URL,
   emailAndPassword: {
