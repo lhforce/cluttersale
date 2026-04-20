@@ -25,6 +25,7 @@
     "@vibecodeapp/proxy": "^2.0.3",
     "better-auth": "^1.6.5",
     "hono": "4.6.0",
+    "hono-rate-limiter": "^0.5.3",
     "zod": "4.1.11"
   }
 }
